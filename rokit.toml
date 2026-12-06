@@ -1,0 +1,6 @@
+# Toolchain pinned with Rokit (https://github.com/rojo-rbx/rokit).
+# Run `rokit install` in this folder to download these exact versions.
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
+selene = "Kampfkarren/selene@0.33.0"
+stylua = "JohnnyMorganz/StyLua@2.6.0"
