@@ -243,17 +243,8 @@ def build_terrain(world: World):
             }
         )
 
-    world.add(
-        name="MoorGround",
-        size=(640, 4, 680),
-        position=(0, -2, -90),
-        color=(92, 138, 72),
-        material="Grass",
-        canCollide=True,
-        canQuery=False,
-        castShadow=False,
-        folder="Ground",
-    )
+    # Terrain is the walkable moor. A second grass slab at the same height
+    # z-fights with it, so the hills and the base fill are the ground.
     world.add(
         name="NestFloor",
         shape="Cylinder",
@@ -733,8 +724,8 @@ def _bowl(world: World):
     world.add(
         name="BowlHay",
         shape="Cylinder",
-        size=(0.45, 16, 16),
-        position=(cx, y0 + 0.25, cz),
+        size=(0.5, 22, 22),
+        position=(cx, y0 + 0.28, cz),
         rotation=(0, 0, 90),
         color=(214, 176, 96),
         material="Fabric",
@@ -747,15 +738,15 @@ def _bowl(world: World):
     for i in range(panels):
         theta = (i / panels) * math.tau
         # theta 0 faces +Z (north). Leave the south side open for the kitten.
-        x = cx + math.sin(theta) * 10.2
-        z = cz + math.cos(theta) * 10.2
-        if z < cz - 6.2:
+        x = cx + math.sin(theta) * 12.8
+        z = cz + math.cos(theta) * 12.8
+        if z < cz - 8.0:
             continue
         world.add(
             name=f"BowlStraw_{i+1}",
-            size=(4.6, 3.6, 1.5),
-            position=(x, y0 + 1.9, z),
-            look=(x - cx, 0.35, z - cz),
+            size=(5.4, 6.4, 1.8),
+            position=(x, y0 + 3.3, z),
+            look=(x - cx, 0.85, z - cz),
             color=(206, 164, 82) if i % 2 == 0 else (184, 142, 70),
             material="Wood",
             canCollide=True,
@@ -765,7 +756,7 @@ def _bowl(world: World):
     rng = Rng(SEED + 7)
     for i in range(10):
         theta = rng.range(0.4, math.tau - 0.4)
-        radius = rng.range(8.4, 12.6)
+        radius = rng.range(10.5, 15.2)
         x = cx + math.sin(theta) * radius
         z = cz + math.cos(theta) * radius
         if z < cz - 7:
@@ -774,7 +765,7 @@ def _bowl(world: World):
             name=f"Twig_{i+1}",
             shape="Cylinder",
             size=(rng.range(4.5, 7.5), 0.45, 0.45),
-            position=(x, y0 + rng.range(2.2, 4.4), z),
+            position=(x, y0 + rng.range(3.2, 6.4), z),
             rotation=(rng.range(-30, 30), rng.range(0, 180), rng.range(50, 130)),
             color=(102, 72, 44),
             material="Wood",
@@ -1000,7 +991,7 @@ def build_dressing(world: World):
         _tree(world, index, x, z, height, lean)
 
     # Scattered moor rocks that are dressing, not sight blockers.
-    for index in range(18):
+    for index in range(42):
         x = rng.range(-150, 150)
         z = rng.range(-250, 60)
         radius = rng.range(1.6, 4.2)
@@ -1021,7 +1012,7 @@ def build_dressing(world: World):
             folder="Moor/Rocks",
         )
 
-    for index in range(90):
+    for index in range(420):
         x = rng.range(-170, 170)
         z = rng.range(-260, 70)
         if _blocked(x, z, 0.8):
@@ -1042,7 +1033,7 @@ def build_dressing(world: World):
             folder="Moor/Flora",
         )
 
-    for index in range(36):
+    for index in range(140):
         x = rng.range(-155, 155)
         z = rng.range(-255, 40)
         if _blocked(x, z, 0.6):
@@ -1061,7 +1052,22 @@ def build_dressing(world: World):
             folder="Moor/Flora",
         )
 
-    clusters = [(-18, -110), (16, -108), (-30, -96), (22, -92), (8, -66), (-20, -58), (48, -150), (-55, -180)]
+    clusters = [
+        (-18, -110),
+        (16, -108),
+        (-30, -96),
+        (22, -92),
+        (8, -66),
+        (-20, -58),
+        (48, -150),
+        (-55, -180),
+        (60, -200),
+        (-70, -210),
+        (30, -240),
+        (-18, -250),
+        (90, -90),
+        (-100, -100),
+    ]
     m_index = 1
     for cx, cz in clusters:
         for _ in range(3):
@@ -1512,6 +1518,16 @@ Play mode rebuilds `Map` from this layout, so treat Studio as a preview.
     DOC_PATH.write_text(text)
 
 
+def _preview_box(inst: dict) -> tuple[float, float, float]:
+    """World X size, height, world Z size. Upright cylinders are un-rolled."""
+    sx, sy, sz = inst["sx"], inst["sy"], inst["sz"]
+    shape = inst.get("shape") or "Block"
+    rz = abs(inst.get("rz", 0.0))
+    if shape == "Cylinder" and abs(rz - 90.0) < 1.5:
+        return sy, sx, sz
+    return sx, sy, sz
+
+
 def render(data: dict, metrics: dict):
     PNG_PATH.parent.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(12.5, 15.5), dpi=140)
@@ -1618,29 +1634,58 @@ def render(data: dict, metrics: dict):
     fig.savefig(PNG_PATH, dpi=140)
     plt.close(fig)
 
-    # Lightweight 3D preview of the gameplay volumes and the patrol.
-    fig = plt.figure(figsize=(11, 8), dpi=120)
+    # 3D preview from the same part centers the builder instantiates.
+    # Boxes are axis-aligned stand-ins (cylinders that stand up are un-rolled).
+    fig = plt.figure(figsize=(12, 8.5), dpi=120)
     fig.patch.set_facecolor("#1c2620")
     ax3 = fig.add_subplot(111, projection="3d")
     ax3.set_facecolor("#24342b")
-    ax3.plot(px, pz, [0] * len(px), color="#ff8a3d", lw=2)
+    for inst in data["instances"]:
+        if inst.get("kind") != "part" or inst.get("transparency", 0) > 0.9:
+            continue
+        dx, height, dz = _preview_box(inst)
+        if max(dx, height, dz) < 2.4 or max(dx, dz) > 40:
+            continue
+        name = inst["name"]
+        if name.startswith("Fence") or name.startswith("Gate") or name.startswith("Cradle") or name.startswith("Expansion"):
+            color = "#b5814e"
+        elif name.startswith("Tree"):
+            color = "#6a4a34"
+        elif name.startswith("Bowl") or name.startswith("Twig") or name.startswith("Bone"):
+            color = "#e0c07a"
+        elif name.startswith("Sight") or "Rock" in name:
+            color = "#8d9394"
+        elif "Mushroom" in name:
+            color = "#7ddec4"
+        elif name.startswith("Hide"):
+            color = "#6eae68"
+        elif name.startswith("Path") or name.startswith("PenFloor") or name.startswith("NestFloor"):
+            color = "#8a734c"
+        else:
+            continue
+        ax3.bar3d(
+            inst["x"] - dx / 2,
+            inst["z"] - dz / 2,
+            inst["y"] - height / 2,
+            dx,
+            dz,
+            height,
+            color=color,
+            shade=True,
+            alpha=0.92,
+            linewidth=0,
+        )
+    ax3.plot(px, pz, [1.2] * len(px), color="#ff8a3d", lw=2.4)
     for egg in data["eggs"]:
-        ax3.scatter([egg["x"]], [egg["z"]], [1.5], color=tier_color[egg["tier"]], s=40)
-    ax3.scatter(hx, hz, [1] * len(hx), color="#9be07a", marker="^", s=18)
-    ax3.scatter([den["x"]], [den["z"]], [2], color="#ffd15c", marker="*", s=80)
-    ax3.scatter([entrance["x"]], [entrance["z"]], [0.5], color="#fff4d2", s=40)
-    # Pen box.
-    ax3.plot(
-        [pen["xmin"], pen["xmax"], pen["xmax"], pen["xmin"], pen["xmin"]],
-        [pen["zmin"], pen["zmin"], pen["zmax"], pen["zmax"], pen["zmin"]],
-        [0, 0, 0, 0, 0],
-        color="#e6c48a",
-    )
+        ax3.scatter([egg["x"]], [egg["z"]], [3.5], color=tier_color[egg["tier"]], s=36, depthshade=False)
+    ax3.set_xlim(-80, 80)
+    ax3.set_ylim(-250, 50)
+    ax3.set_zlim(0, 40)
     ax3.set_xlabel("X", color="#d5e0d6")
     ax3.set_ylabel("Z", color="#d5e0d6")
     ax3.set_zlabel("Y", color="#d5e0d6")
-    ax3.set_title("Moor Nest  ·  3D preview", color="#f3f7f2")
-    ax3.view_init(elev=35, azim=-70)
+    ax3.set_title("Moor Nest  ·  3D preview of builder parts", color="#f3f7f2")
+    ax3.view_init(elev=32, azim=-62)
     fig.tight_layout()
     fig.savefig(PNG_3D_PATH, dpi=120)
     plt.close(fig)

@@ -93,7 +93,7 @@ Dog vision in the design is 40 studs and an 80° cone, facing along the current 
 
 ## Part count
 
-**651** parts. Budget 2,500. Everything is anchored. Small flora has `CastShadow` off. No unions, no per-frame scripts, no asset ids.
+**1081** parts. Budget 2,500. Everything is anchored. Small flora has `CastShadow` off. No unions, no per-frame scripts, no asset ids.
 
 ## What Michael can tweak in Studio
 
