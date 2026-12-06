@@ -15,6 +15,10 @@ DevPackages/
 # Selene's generated Roblox standard library
 roblox.yml
 
+# Python layout tools
+__pycache__/
+*.pyc
+
 # OS junk
 .DS_Store
 Thumbs.db

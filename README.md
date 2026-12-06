@@ -5,12 +5,32 @@ who sneaks into a dragon's nest past a giant guard dog, steals eggs, carries the
 base pen, hatches baby dragons that earn cash, and spends that cash on upgrades.
 
 This repository is the game's source code, managed with [Rojo](https://rojo.space/docs/v7/).
-Right now it is only a **scaffold**: folder layout, bootstrap scripts, a remote-event helper and a
-security pattern. There is no gameplay code yet. Planned features: custom knight kitten
-StarterCharacter, guard dog AI, egg pickup/carry/deposit, hatching and cash pen, upgrades, HUD,
-and DataStore saving.
+The playable greybox covers the core loop: sneak, steal, deliver, hatch, collect, and bonk.
+The interface the UI and the map build against is
+[docs/CONTRACTS.md](docs/CONTRACTS.md). The knight kitten `StarterCharacter` is still not in
+the repo: you spawn as your normal avatar, and the server sets walk, sneak, and sprint speed.
+
+**Server size.** The design cap is 8 players (`Config.Server.MaxPlayers` in `src/shared/Config.luau`).
+Set **Players.MaxPlayers** to 8 yourself in Studio **Game Settings**. This repo does not change it.
+
+**Streaming.** `Workspace.StreamingEnabled` is on. Client scripts wait for tagged parts
+instead of assuming the map is already there. See CONTRACTS for which models are `Atomic`
+or `Persistent`.
 
 ---
+
+## Try the greybox in Studio
+
+1. Sync with Rojo (steps below) and press **Play**.
+2. You appear in a pen, facing the nest. In Studio the leaderboard shows **Cash 5000** (`Config.Debug.StudioCash`). A published server starts at 0. A hint near the nest entrance lists the controls.
+3. **WASD** walks, **C** toggles sneak, **Left Shift** holds sprint (stamina runs out after about 4 seconds). On a phone, **Sneak**, **Sprint**, and **Bonk** buttons sit above the thumbstick. Jump is the normal jump button / spacebar. A wooden sword is already in your hand. It is a normal Tool, not part of the avatar.
+4. Walk through the cyan **gate** into the sandy nest. Ten eggs have tier labels (`Common · Pebble Egg`, and so on). Rarer eggs are deeper in. Hold **E** on a pedestal to grab. The egg rides in front of you, and you cannot sprint while carrying it.
+5. The tan dog patrols, then investigates noise and vision. Sneak. **H** tucks you into a bush when the dog is not looking. **F** bonks with the equipped sword (8 second cooldown, no bonk while carrying). Getting caught tosses you onto the nest entrance pad and returns the egg.
+6. Carry the egg back through **your** cyan gate. It lands in the first open cradle. The first egg you ever deliver hatches in 5 seconds. Later eggs use the tier time (20s common, 60s uncommon, 180s rare, 360s epic). The cradle label counts down, then a small dragon appears.
+7. Stand on the gold **Hoard** pad for half a second (or use its prompt and keep standing) to bank the cash into the leaderboard. The blue **Expand** post buys the next cradle. The first one costs 600. In Studio the leaderboard shows 5000, so buy it and the next cradle unlocks (`Locked` becomes false). That 5000 is not written to the DataStore. A published server starts at 0, and a common dragon makes 1 cash per second.
+8. Saving: with **Game Settings → Security → Enable Studio Access to API Services** on, leave and rejoin and the dragons, pen level, and real cash should still be there. Studio writes `DragonEggHeist_v1_studio`, not the live store `DragonEggHeist_v1`. A fresh profile saves cash 0 even though the leaderboard showed 5000. With API access off, the server warns once and keeps the session in memory only. The 5000 still appears, because the grant does not need the DataStore.
+
+The pull request lists the cuts against the design (greybox distances, placeholder art, no HUD).
 
 ## What is Rojo, in one paragraph
 
@@ -215,16 +235,19 @@ In the Studio **Explorer** you should see:
 - `StarterPlayer > StarterPlayerScripts > Client` (a LocalScript) with `Controllers`
 
 Open **View > Output** ([Output window](https://create.roblox.com/docs/studio/output)) and press
-**Play**. You should see:
+**Play**. You should see the greybox lines plus:
 
 ```
-[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.1.0)
-[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.1.0)
+[DragonEggHeist][Server] DevGreybox ready: ...
+[DragonEggHeist][Server] Dog patrolling 6 waypoints, route ... studs
+[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.3.0, design cap 8 players)
+[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.3.0)
 [DragonEggHeist][Server] ClientReady received from <YourName>
 ```
 
-While playing, `ReplicatedStorage > Remotes` now contains a `ClientReady` RemoteEvent, and you
-spawn as your normal Roblox avatar (there's no StarterCharacter yet).
+While playing, `ReplicatedStorage > Remotes` contains the events listed in
+[docs/CONTRACTS.md](docs/CONTRACTS.md). `Workspace` contains a `DevGreybox` folder.
+You spawn as your normal Roblox avatar (there's no StarterCharacter yet).
 
 ### 6. Build a place file (no Studio needed)
 
@@ -364,7 +387,9 @@ See the [Wally README](https://github.com/UpliftGames/wally) for details.
   [project format](https://rojo.space/docs/v7/project-format/) ·
   [sync details](https://rojo.space/docs/v7/sync-details/) ·
   [existing games](https://rojo.space/docs/v7/getting-started/existing-game/)
+- Gameplay contract (UI + map): [docs/CONTRACTS.md](docs/CONTRACTS.md)
 - Roblox Creator Docs: [data model](https://create.roblox.com/docs/projects/data-model) ·
+  [instance streaming](https://create.roblox.com/docs/workspace/streaming) ·
   [remote events](https://create.roblox.com/docs/scripting/events/remote) ·
   [security tactics](https://create.roblox.com/docs/scripting/security/security-tactics) ·
   [Luau type checking](https://create.roblox.com/docs/luau/type-checking) ·

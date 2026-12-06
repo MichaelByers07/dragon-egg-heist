@@ -3,6 +3,13 @@
   "tree": {
     "$className": "DataModel",
 
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true
+      }
+    },
+
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
@@ -12,6 +19,32 @@
       },
       "Remotes": {
         "$className": "Folder"
+      },
+      "SwordTemplates": {
+        "$className": "Folder",
+        "PlaceholderSword": {
+          "$className": "Tool",
+          "$properties": {
+            "RequiresHandle": true,
+            "CanBeDropped": false,
+            "ToolTip": "Bonk",
+            "Grip": [0, 0, -1.2, 1, 0, 0, 0, 0, 1, 0, -1, 0]
+          },
+          "$attributes": {
+            "Range": 5,
+            "Cooldown": 8
+          },
+          "Handle": {
+            "$className": "Part",
+            "$properties": {
+              "Size": [0.35, 3.4, 0.35],
+              "Color": [0.839, 0.690, 0.376],
+              "Material": "SmoothPlastic",
+              "CanCollide": false,
+              "Massless": true
+            }
+          }
+        }
       }
     },
 
@@ -31,6 +64,15 @@
         "$path": {
           "optional": "assets/StarterCharacter.rbxm"
         }
+      }
+    },
+
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 128,
+        "StreamingTargetRadius": 512
       }
     }
   }
