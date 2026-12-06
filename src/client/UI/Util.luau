@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local SharedConfig = require(ReplicatedStorage.Shared.Config)
 
@@ -55,6 +56,27 @@ end
 
 function Util.isPointer(input: InputObject): boolean
 	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+-- PreferredInput, with TouchEnabled / KeyboardEnabled if that property is unset.
+function Util.useTouch(): boolean
+	local preferred = UserInputService.PreferredInput
+	if preferred == Enum.PreferredInput.Touch then
+		return true
+	elseif preferred == Enum.PreferredInput.KeyboardAndMouse or preferred == Enum.PreferredInput.Gamepad then
+		return false
+	end
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+function Util.useKeyboard(): boolean
+	local preferred = UserInputService.PreferredInput
+	if preferred == Enum.PreferredInput.KeyboardAndMouse then
+		return true
+	elseif preferred == Enum.PreferredInput.Touch or preferred == Enum.PreferredInput.Gamepad then
+		return false
+	end
+	return UserInputService.KeyboardEnabled and not UserInputService.TouchEnabled
 end
 
 return table.freeze(Util)

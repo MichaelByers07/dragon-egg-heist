@@ -180,7 +180,7 @@ function TouchControls.start(touchRoot: Frame)
 		if not prompt then
 			return
 		end
-		if custom and UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		if custom and Util.useTouch() then
 			prompt.Style = Enum.ProximityPromptStyle.Custom
 		elseif prompt.Style == Enum.ProximityPromptStyle.Custom then
 			prompt.Style = Enum.ProximityPromptStyle.Default
@@ -236,7 +236,7 @@ function TouchControls.start(touchRoot: Frame)
 			releaseSprint()
 		end
 		bonk.setEnabled(not isCarrying)
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = Util.useTouch()
 		local showGrab = touch and grabPrompt ~= nil and not isCarrying and not Bus.isShopOpen()
 		grab.setVisible(showGrab)
 		applyPromptStyle(showGrab)
@@ -246,7 +246,7 @@ function TouchControls.start(touchRoot: Frame)
 	end
 
 	local function refreshVisibility()
-		local show = UserInputService.PreferredInput == Enum.PreferredInput.Touch and not Bus.isShopOpen()
+		local show = Util.useTouch() and not Bus.isShopOpen()
 		touchRoot.Visible = show
 		if not show then
 			releaseSprint()
@@ -282,6 +282,8 @@ function TouchControls.start(touchRoot: Frame)
 	table.insert(disconnects, State.onChanged("CarriedEggTier", refreshModes))
 	table.insert(disconnects, Bus.onShopOpenChanged(refreshVisibility))
 	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshVisibility))
+	table.insert(connections, UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refreshVisibility))
+	table.insert(connections, UserInputService:GetPropertyChangedSignal("KeyboardEnabled"):Connect(refreshVisibility))
 	table.insert(connections, touchRoot:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
 	table.insert(connections, touchRoot:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout))
 

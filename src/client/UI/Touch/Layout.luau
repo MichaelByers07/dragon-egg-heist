@@ -52,7 +52,7 @@ end
 
 function Layout.place(jump: Rect, bounds: Rect, tablet: boolean): { [string]: Rect }
 	local unit = math.max(jump.w, jump.h, 1)
-	local size = math.max(44, unit * 0.9)
+	local size = math.max(44, unit * 0.75)
 	size = math.min(size, math.max(44, bounds.w * 0.22), math.max(44, bounds.h * 0.34))
 	if bounds.w < 50 or bounds.h < 50 then
 		size = math.max(8, math.min(bounds.w, bounds.h) * 0.2)

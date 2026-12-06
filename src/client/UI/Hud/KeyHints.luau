@@ -1,17 +1,18 @@
 --!strict
--- PC key line from design.md section 6. Hidden on touch, and after the first minute.
--- Gamepad glyphs wait until Jimmy confirms the binds.
+-- Keyboard hint chips under the stamina bar. Hidden for touch and gamepad.
 
 local UserInputService = game:GetService("UserInputService")
 
 local Label = require(script.Parent.Parent.Components.Label)
 local Theme = require(script.Parent.Parent.Theme)
-local UiConfig = require(script.Parent.Parent.Config)
+local Util = require(script.Parent.Parent.Util)
 
 local KeyHints = {}
 
 local connections: { RBXScriptConnection } = {}
 local started = false
+
+local CHIPS = { "Shift Sprint", "C Sneak", "E Grab", "F Bonk" }
 
 function KeyHints.start(hudRoot: Frame)
 	if started then
@@ -19,27 +20,40 @@ function KeyHints.start(hudRoot: Frame)
 	end
 	started = true
 
-	local slot = Theme.place(hudRoot, "KeyHints", Vector2.new(0.5, 1), Vector2.new(0.5, 0.9), Vector2.new(0.46, 0.045))
-	local hint = Label.create(slot, {
-		text = "C Sneak    Shift Sprint    F Bonk    E Grab",
-		font = "body",
-		maxTextSize = 16,
-		stroke = 2,
-		color = Color3.fromRGB(210, 210, 220),
-	})
-	hint.setTransparency(0.15)
+	local slot = Theme.place(hudRoot, "KeyHints", Vector2.new(0.5, 1), Vector2.new(0.5, 0.985), Vector2.new(0.46, 0.04))
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.Padding = UDim.new(0.02, 0)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = slot
 
-	local expired = false
+	for index, text in CHIPS do
+		local chip = Util.frame()
+		chip.Name = "Hint"
+		chip.LayoutOrder = index
+		chip.BackgroundColor3 = Theme.Night
+		chip.BackgroundTransparency = 0.05
+		chip.Size = UDim2.fromScale(0.22, 1)
+		chip.Parent = slot
+		Util.corner(0.45, 0).Parent = chip
+		Label.create(chip, {
+			text = text,
+			font = "body",
+			maxTextSize = 14,
+			stroke = 2,
+			color = Color3.fromRGB(230, 230, 236),
+		})
+	end
+
 	local function refresh()
-		local keyboard = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-		slot.Visible = keyboard and not expired
+		slot.Visible = Util.useKeyboard()
 	end
 
 	table.insert(connections, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh))
-	task.delay(UiConfig.HINT_HIDE_SECONDS, function()
-		expired = true
-		refresh()
-	end)
+	table.insert(connections, UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refresh))
+	table.insert(connections, UserInputService:GetPropertyChangedSignal("KeyboardEnabled"):Connect(refresh))
 	refresh()
 end
 

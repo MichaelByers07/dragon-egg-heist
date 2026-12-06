@@ -1,5 +1,5 @@
 --!strict
--- Plate-less cash readout. Counts up on a gain, punches once, and floats "+N".
+-- Top-left cash pill with a thin hoard line. Counts up on a gain, punches once, and floats "+N".
 -- Tiny gains (about 2% or a 1-2 cash tick) just swap the digits.
 
 local TweenService = game:GetService("TweenService")
@@ -11,6 +11,7 @@ local Pool = require(script.Parent.Parent.Components.Pool)
 local UiConfig = require(script.Parent.Parent.Config)
 local Format = require(script.Parent.Parent.Format)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Meter = require(script.Parent.Parent.Components.Meter)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Parent.Theme)
 local Util = require(script.Parent.Parent.Util)
@@ -18,6 +19,7 @@ local Util = require(script.Parent.Parent.Util)
 local CashCounter = {}
 
 local connections: { RBXScriptConnection } = {}
+local disconnects: { () -> () } = {}
 local disconnectCash: (() -> ())? = nil
 local started = false
 
@@ -37,11 +39,27 @@ function CashCounter.start(hudRoot: Frame, popupRoot: Frame)
 	end
 	started = true
 
-	local slot = Theme.place(hudRoot, "CashSlot", Vector2.new(0, 0), Vector2.new(0.02, 0.02), Vector2.new(0.28, 0.09))
+	local slot = Theme.place(hudRoot, "CashSlot", Vector2.new(0, 0), Vector2.new(0.02, 0.02), Vector2.new(0.3, 0.11))
+	local plate = Util.frame()
+	plate.Name = "CashPlate"
+	plate.BackgroundColor3 = Theme.ramp("Gold").bottom
+	plate.Size = UDim2.fromScale(1, 1)
+	plate.Parent = slot
+	Util.corner(0.4, 0).Parent = plate
+	local plateStroke = Instance.new("UIStroke")
+	plateStroke.Color = Theme.ramp("Gold").lip
+	plateStroke.Parent = plate
+	Theme.trackStroke(plateStroke, 3)
+	local plateGradient = Instance.new("UIGradient")
+	plateGradient.Color = ColorSequence.new(Theme.ramp("Gold").top, Theme.ramp("Gold").bottom)
+	plateGradient.Rotation = 90
+	plateGradient.Parent = plate
+
 	local row = Util.frame()
 	row.Name = "CashRow"
-	row.Size = UDim2.fromScale(1, 1)
-	row.Parent = slot
+	row.Position = UDim2.fromScale(0.04, 0.04)
+	row.Size = UDim2.fromScale(0.92, 0.68)
+	row.Parent = plate
 	Bus.setCashRow(row)
 
 	local punch = Instance.new("UIScale")
@@ -66,13 +84,26 @@ function CashCounter.start(hudRoot: Frame, popupRoot: Frame)
 	number.root.AnchorPoint = Vector2.new(1, 0.5)
 	number.root.Position = UDim2.fromScale(1, 0.5)
 	number.root.Size = UDim2.fromScale(0.76, 0.86)
-	local textLabel = number.root:FindFirstChild("Text")
-	if textLabel and textLabel:IsA("TextLabel") then
-		local gradient = Instance.new("UIGradient")
-		gradient.Color = ColorSequence.new(Theme.CashTop, Theme.CashBottom)
-		gradient.Rotation = 90
-		gradient.Parent = textLabel
+	number.setColor(Theme.Ink)
+
+	local hoard = Meter.create(plate, "HoardLine")
+	hoard.root.AnchorPoint = Vector2.new(0.5, 1)
+	hoard.root.Position = UDim2.fromScale(0.5, 0.92)
+	hoard.root.Size = UDim2.fromScale(0.88, 0.14)
+	local function refreshHoard()
+		local amount = State.optionalNumber("HoardAmount")
+		local cap = State.optionalNumber("HoardCap")
+		if amount == nil or cap == nil or cap <= 0 then
+			hoard.root.Visible = false
+			return
+		end
+		hoard.root.Visible = true
+		hoard.setFraction(math.clamp(amount / cap, 0, 1), 0.1)
+		hoard.setFillColor(if amount >= cap then Theme.Amber else Theme.ramp("Green").bottom)
 	end
+	table.insert(disconnects, State.onChanged("HoardAmount", refreshHoard))
+	table.insert(disconnects, State.onChanged("HoardCap", refreshHoard))
+	refreshHoard()
 
 	local displayed = Instance.new("NumberValue")
 	displayed.Name = "DisplayedCash"
@@ -274,6 +305,10 @@ function CashCounter.destroy()
 		disconnectCash()
 		disconnectCash = nil
 	end
+	for _, disconnect in disconnects do
+		disconnect()
+	end
+	table.clear(disconnects)
 	for _, connection in connections do
 		connection:Disconnect()
 	end

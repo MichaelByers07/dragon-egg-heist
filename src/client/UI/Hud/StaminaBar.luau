@@ -22,7 +22,7 @@ function StaminaBar.start(hudRoot: Frame)
 	started = true
 
 	local slot =
-		Theme.place(hudRoot, "StaminaSlot", Vector2.new(0.5, 1), Vector2.new(0.5, 0.97), Vector2.new(0.28, 0.036))
+		Theme.place(hudRoot, "StaminaSlot", Vector2.new(0.5, 1), Vector2.new(0.5, 0.9), Vector2.new(0.34, 0.036))
 	local group = Instance.new("CanvasGroup")
 	group.Name = "StaminaGroup"
 	group.BackgroundTransparency = 1

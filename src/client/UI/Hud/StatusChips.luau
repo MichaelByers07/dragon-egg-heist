@@ -41,7 +41,7 @@ function StatusChips.start(hudRoot: Frame)
 	end
 	started = true
 
-	local slot = Theme.place(hudRoot, "StatusSlot", Vector2.new(1, 0), Vector2.new(0.98, 0.02), Vector2.new(0.22, 0.16))
+	local slot = Theme.place(hudRoot, "StatusSlot", Vector2.new(1, 0), Vector2.new(0.98, 0.16), Vector2.new(0.22, 0.16))
 
 	local hidden = Util.frame()
 	hidden.Name = "HiddenChip"

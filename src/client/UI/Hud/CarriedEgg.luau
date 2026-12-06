@@ -1,6 +1,6 @@
 --!strict
--- Top-centre chip while an egg is in hand. The attribute is the truth.
--- EggGrabbed only replays the pop and the "Grabbed!" flash if the attribute is late.
+-- Small top-centre chip while an egg is in hand. It shows the tier word.
+-- The attribute is the truth. EggGrabbed only replays the pop if the attribute is late.
 
 local TweenService = game:GetService("TweenService")
 
@@ -21,7 +21,7 @@ function CarriedEgg.start(hudRoot: Frame)
 	end
 	started = true
 
-	local slot = Theme.place(hudRoot, "EggSlot", Vector2.new(0.5, 0), Vector2.new(0.5, 0.012), Vector2.new(0.36, 0.11))
+	local slot = Theme.place(hudRoot, "EggSlot", Vector2.new(0.5, 0), Vector2.new(0.5, 0.02), Vector2.new(0.2, 0.055))
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
 	scale.Parent = slot
@@ -70,27 +70,15 @@ function CarriedEgg.start(hudRoot: Frame)
 	local title = Label.create(chip, {
 		text = "Egg",
 		font = "display",
-		maxTextSize = 22,
-		stroke = 2.5,
-		xAlign = Enum.TextXAlignment.Left,
-	})
-	title.root.Position = UDim2.fromScale(0.22, 0.08)
-	title.root.Size = UDim2.fromScale(0.74, 0.48)
-
-	local hint = Label.create(chip, {
-		text = "Run home!",
-		font = "body",
-		maxTextSize = 16,
+		maxTextSize = 18,
 		stroke = 2,
 		xAlign = Enum.TextXAlignment.Left,
-		color = Color3.fromRGB(220, 220, 230),
 	})
-	hint.root.Position = UDim2.fromScale(0.22, 0.52)
-	hint.root.Size = UDim2.fromScale(0.74, 0.38)
+	title.root.Position = UDim2.fromScale(0.28, 0.12)
+	title.root.Size = UDim2.fromScale(0.68, 0.76)
 
 	local showing = false
 	local suppress = false
-	local flashToken = 0
 	local glowTween: Tween? = nil
 	local popTween: Tween? = nil
 
@@ -104,7 +92,7 @@ function CarriedEgg.start(hudRoot: Frame)
 	local function applyTier(tier: string)
 		local known = Theme.tierKnown(tier)
 		local color = Theme.tierColor(tier)
-		title.setText(if tier == "" then "Egg" elseif known then tier .. " egg" else tier)
+		title.setText(if tier == "" then "Egg" else tier)
 		title.setColor(if known then color else Theme.White)
 		egg.BackgroundColor3 = Theme.White
 		eggGradient.Color = ColorSequence.new(color:Lerp(Theme.White, 0.35), color)
@@ -170,21 +158,15 @@ function CarriedEgg.start(hudRoot: Frame)
 	end
 
 	local function flashGrabbed()
-		flashToken += 1
-		local token = flashToken
-		hint.setText("Grabbed!")
-		task.delay(0.8, function()
-			if token == flashToken and showing then
-				hint.setText("Run home!")
-			end
-		end)
+		if showing then
+			playIn()
+		end
 	end
 
 	local function render()
 		local tier = State.text("CarriedEggTier")
 		if tier == "" then
 			suppress = false
-			hint.setText("Run home!")
 			playOut()
 			return
 		end
