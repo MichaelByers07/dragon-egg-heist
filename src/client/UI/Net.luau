@@ -1,17 +1,20 @@
 --!strict
 -- The only UI module that touches remotes and payload shapes.
 --
--- docs/CONTRACTS.md was not on the base branch. Assumed shapes (change this file only):
+-- Shapes from Jimmy's docs/CONTRACTS.md (PR #3). Listeners receive one table.
 --   RequestMoveMode: FireServer(mode: string)  "Walk" | "Sneak" | "Sprint"
 --     Sneak toggle sends "Sneak" to enter and "Walk" to leave.
---     Sprint hold sends "Sprint" on press and "Walk" on release (the stop).
+--     Sprint hold sends "Sprint" on press and "Walk" on release.
 --   RequestBonk, RequestBuyPenSlot, RequestCollectHoard: FireServer() with no arguments.
---   EggGrabbed / EggDelivered: nil, a tier string, or a table with tier / Tier / eggTier.
---   Caught: any value. The headline still shows if the payload is missing.
---   DragonHatched: an Instance, a name string, or a table with cradle / part / name / id.
---   PenSlotBought: any value. Treated as "the purchase went through".
+--   EggGrabbed: slotId: number, tier: string
+--   EggDelivered: slotId: number, tier: string, cradleIndex: number, hatchEndsAt: number
+--   Caught: tier: string ("" if empty-handed), stunSeconds: number
+--   DragonHatched: cradleIndex: number, tier: string
+--   PenSlotBought: penLevel: number, slots: number, cost: number, cash: number
+-- HoardCollected and DragonReleased are in the contract. Hoard still comes from
+-- attributes, and a release does not open a popup, so this module does not listen.
 --
--- Remotes.luau is not edited here, and Remotes.get is not used for names outside its union.
+-- A grab prompt is a ProximityPrompt named "GrabPrompt".
 -- A missing remote disables only that action.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -74,19 +77,25 @@ local function debounced(name: string): boolean
 	return true
 end
 
-local function packPayload(...: any): unknown
-	local count = select("#", ...)
-	if count <= 0 then
-		return nil
+-- Positional contract args become one table so callers never depend on argument order.
+local function eventPayload(name: string, ...: any): unknown
+	if name == "EggGrabbed" then
+		local slotId, tier = ...
+		return { slotId = slotId, tier = tier }
+	elseif name == "EggDelivered" then
+		local slotId, tier, cradleIndex, hatchEndsAt = ...
+		return { slotId = slotId, tier = tier, cradleIndex = cradleIndex, hatchEndsAt = hatchEndsAt }
+	elseif name == "Caught" then
+		local tier, stunSeconds = ...
+		return { tier = tier, stunSeconds = stunSeconds }
+	elseif name == "DragonHatched" then
+		local cradleIndex, tier = ...
+		return { cradleIndex = cradleIndex, tier = tier }
+	elseif name == "PenSlotBought" then
+		local penLevel, slots, cost, cash = ...
+		return { penLevel = penLevel, slots = slots, cost = cost, cash = cash }
 	end
-	if count == 1 then
-		return select(1, ...)
-	end
-	local packed = table.create(count)
-	for index = 1, count do
-		packed[index] = select(index, ...)
-	end
-	return packed
+	return nil
 end
 
 local function connectSub(name: string, remote: RemoteEvent, sub: Sub)
@@ -94,7 +103,7 @@ local function connectSub(name: string, remote: RemoteEvent, sub: Sub)
 		return
 	end
 	sub.conn = remote.OnClientEvent:Connect(function(...: any)
-		local payload = packPayload(...)
+		local payload = eventPayload(name, ...)
 		local ok, err = pcall(function(): string
 			sub.fn(payload)
 			return ""
@@ -191,68 +200,32 @@ function Net.requestCollectHoard(): boolean
 end
 
 function Net.tierFromPayload(payload: unknown): string?
-	if type(payload) == "string" and payload ~= "" then
+	if type(payload) == "string" then
 		return payload
 	end
 	if type(payload) ~= "table" then
 		return nil
 	end
-	local record = payload :: any
-	local candidates = { record.tier, record.Tier, record.eggTier, record.EggTier, record.CarriedEggTier, record[1] }
-	for _, candidate in candidates do
-		if type(candidate) == "string" and candidate ~= "" then
-			return candidate
-		end
+	local tier = (payload :: any).tier
+	if type(tier) == "string" then
+		return tier
 	end
 	return nil
 end
 
-function Net.cradleFromPayload(payload: unknown): Instance?
-	if typeof(payload) == "Instance" then
-		return payload
-	end
+function Net.cradleIndexFromPayload(payload: unknown): number?
 	if type(payload) ~= "table" then
 		return nil
 	end
-	local record = payload :: any
-	local candidates = { record.cradle, record.Cradle, record.part, record.Part, record.instance, record.adornee }
-	for _, candidate in candidates do
-		if typeof(candidate) == "Instance" then
-			return candidate
-		end
-	end
-	return nil
-end
-
-function Net.cradleNameFromPayload(payload: unknown): string?
-	if type(payload) == "string" and payload ~= "" then
-		return payload
-	end
-	if type(payload) ~= "table" then
-		return nil
-	end
-	local record = payload :: any
-	local candidates = { record.name, record.Name, record.id, record.Id, record.cradleId, record.CradleId }
-	for _, candidate in candidates do
-		if type(candidate) == "string" and candidate ~= "" then
-			return candidate
-		end
+	local index = (payload :: any).cradleIndex
+	if type(index) == "number" then
+		return index
 	end
 	return nil
 end
 
 function Net.isGrabPrompt(prompt: ProximityPrompt): boolean
-	if prompt.Name == "GrabPrompt" then
-		return true
-	end
-	if prompt:GetAttribute("Kind") == "Grab" then
-		return true
-	end
-	local action = string.lower(prompt.ActionText)
-	if string.find(action, "steal", 1, true) or string.find(action, "grab", 1, true) then
-		return true
-	end
-	return false
+	return prompt.Name == "GrabPrompt"
 end
 
 function Net.onEggGrabbed(fn: (unknown) -> ()): () -> ()

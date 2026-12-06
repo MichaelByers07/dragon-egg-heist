@@ -313,19 +313,16 @@ local function unmount(inst: Instance)
 end
 
 local function matches(entry: Entry, payload: unknown): boolean
-	local inst = Net.cradleFromPayload(payload)
-	if inst and (inst == entry.source or inst == entry.part) then
-		return true
-	end
-	local name = Net.cradleNameFromPayload(payload)
-	if not name then
+	local index = Net.cradleIndexFromPayload(payload)
+	if index == nil or entry.source:GetAttribute("Index") ~= index then
 		return false
 	end
-	if entry.source.Name == name or entry.part.Name == name then
-		return true
+	local cradlePen = entry.source:GetAttribute("PenId")
+	local mine = Players.LocalPlayer:GetAttribute("PenId")
+	if typeof(cradlePen) == "number" and typeof(mine) == "number" then
+		return cradlePen == mine
 	end
-	local id = entry.source:GetAttribute("Id")
-	return type(id) == "string" and id == name
+	return true
 end
 
 local function onHatched(payload: unknown)

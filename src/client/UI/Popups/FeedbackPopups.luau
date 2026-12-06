@@ -206,10 +206,10 @@ local function enqueue(item: Item)
 	pump()
 end
 
-function FeedbackPopups.showCaught()
-	local tier = lastTier
+function FeedbackPopups.showCaught(tier: string?)
+	local shown = if tier == nil then lastTier else tier
 	lastTier = ""
-	enqueue({ kind = "caught", tier = tier })
+	enqueue({ kind = "caught", tier = shown })
 end
 
 function FeedbackPopups.showDelivered(tier: string?)
@@ -309,8 +309,8 @@ function FeedbackPopups.start(popupRoot: Frame)
 	table.insert(disconnects, State.onChanged("CarriedEggTier", rememberTier))
 	table.insert(
 		disconnects,
-		Net.onCaught(function()
-			FeedbackPopups.showCaught()
+		Net.onCaught(function(payload: unknown)
+			FeedbackPopups.showCaught(Net.tierFromPayload(payload))
 		end)
 	)
 	table.insert(
