@@ -1,0 +1,37 @@
+{
+  "name": "dragon-egg-heist",
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Modules": {
+        "$path": "src/modules"
+      },
+      "Remotes": {
+        "$className": "Folder"
+      }
+    },
+
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      },
+      "StarterCharacter": {
+        "$path": {
+          "optional": "assets/StarterCharacter.rbxm"
+        }
+      }
+    }
+  }
+}
