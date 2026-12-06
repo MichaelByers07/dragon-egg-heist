@@ -182,12 +182,11 @@ function CarriedEgg.start(hudRoot: Frame)
 	table.insert(disconnects, State.onChanged("CarriedEggTier", render))
 	table.insert(
 		disconnects,
-		Net.onEggGrabbed(function(payload: unknown)
-			local tier = Net.tierFromPayload(payload)
+		Net.onEggGrabbed(function(_slotId: number, tier: string)
 			flashGrabbed()
 			if State.text("CarriedEggTier") == "" then
 				suppress = false
-				applyTier(tier or "")
+				applyTier(tier)
 				playIn()
 			elseif showing then
 				playIn()

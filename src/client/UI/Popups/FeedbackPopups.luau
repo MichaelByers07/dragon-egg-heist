@@ -309,14 +309,14 @@ function FeedbackPopups.start(popupRoot: Frame)
 	table.insert(disconnects, State.onChanged("CarriedEggTier", rememberTier))
 	table.insert(
 		disconnects,
-		Net.onCaught(function(payload: unknown)
-			FeedbackPopups.showCaught(Net.tierFromPayload(payload))
+		Net.onCaught(function(tier: string, _stunSeconds: number)
+			FeedbackPopups.showCaught(tier)
 		end)
 	)
 	table.insert(
 		disconnects,
-		Net.onEggDelivered(function(payload: unknown)
-			FeedbackPopups.showDelivered(Net.tierFromPayload(payload))
+		Net.onEggDelivered(function(_slotId: number, tier: string, _cradleIndex: number, _hatchEndsAt: number)
+			FeedbackPopups.showDelivered(if tier == "" then nil else tier)
 		end)
 	)
 end

@@ -481,7 +481,12 @@ function PenShop.start(shopRoot: Frame, overlayRoot: Frame)
 		end)
 	)
 	table.insert(disconnects, State.onChanged("NextPenCost", refresh))
-	table.insert(disconnects, Net.onPenSlotBought(onBought))
+	table.insert(
+		disconnects,
+		Net.onPenSlotBought(function(_penLevel: number, _slots: number, _cost: number, _cash: number)
+			onBought()
+		end)
+	)
 
 	ContextActionService:BindActionAtPriority(ACTION_TOGGLE, function(_, state, _)
 		if state ~= Enum.UserInputState.Begin then

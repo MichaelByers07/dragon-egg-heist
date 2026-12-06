@@ -1,22 +1,26 @@
 --!strict
 -- The only UI module that touches remotes and payload shapes.
 --
--- Shapes from Jimmy's docs/CONTRACTS.md (PR #3). Listeners receive one table.
+-- The server fires separate positional arguments. Listeners receive those arguments,
+-- not one packed table. Shapes from docs/CONTRACTS.md on PR #3:
 --   RequestMoveMode: FireServer(mode: string)  "Walk" | "Sneak" | "Sprint"
 --     Sneak toggle sends "Sneak" to enter and "Walk" to leave.
 --     Sprint hold sends "Sprint" on press and "Walk" on release.
 --   RequestBonk, RequestBuyPenSlot, RequestCollectHoard: FireServer() with no arguments.
---   EggGrabbed: slotId: number, tier: string
---   EggDelivered: slotId: number, tier: string, cradleIndex: number, hatchEndsAt: number
---   Caught: tier: string ("" if empty-handed), stunSeconds: number
---   DragonHatched: cradleIndex: number, tier: string
---   PenSlotBought: penLevel: number, slots: number, cost: number, cash: number
--- HoardCollected and DragonReleased are in the contract. Hoard still comes from
--- attributes, and a release does not open a popup, so this module does not listen.
+--   EggGrabbed(slotId: number, tier: string)
+--   EggDelivered(slotId: number, tier: string, cradleIndex: number, hatchEndsAt: number)
+--   Caught(tier: string, stunSeconds: number)  tier is "" when empty-handed
+--   DragonHatched(cradleIndex: number, tier: string)
+--   PenSlotBought(penLevel: number, slots: number, cost: number, cash: number)
+-- A cradle is never an Instance in these payloads. findCradle matches PenCradle
+-- where PenId equals the local player's PenId and Index equals cradleIndex.
+-- HoardCollected, DragonReleased, and BonkResolved are not subscribed yet.
 --
 -- A grab prompt is a ProximityPrompt named "GrabPrompt".
 -- A missing remote disables only that action.
 
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SharedConfig = require(ReplicatedStorage.Shared.Config)
@@ -27,8 +31,10 @@ local WAIT_SECONDS = 10
 local OUTBOUND = { "RequestMoveMode", "RequestBonk", "RequestBuyPenSlot", "RequestCollectHoard" }
 local INBOUND = { "EggGrabbed", "EggDelivered", "Caught", "DragonHatched", "PenSlotBought" }
 
+type Listener = (any, any, any, any) -> ()
+
 type Sub = {
-	fn: (unknown) -> (),
+	fn: Listener,
 	conn: RBXScriptConnection?,
 }
 
@@ -77,35 +83,13 @@ local function debounced(name: string): boolean
 	return true
 end
 
--- Positional contract args become one table so callers never depend on argument order.
-local function eventPayload(name: string, ...: any): unknown
-	if name == "EggGrabbed" then
-		local slotId, tier = ...
-		return { slotId = slotId, tier = tier }
-	elseif name == "EggDelivered" then
-		local slotId, tier, cradleIndex, hatchEndsAt = ...
-		return { slotId = slotId, tier = tier, cradleIndex = cradleIndex, hatchEndsAt = hatchEndsAt }
-	elseif name == "Caught" then
-		local tier, stunSeconds = ...
-		return { tier = tier, stunSeconds = stunSeconds }
-	elseif name == "DragonHatched" then
-		local cradleIndex, tier = ...
-		return { cradleIndex = cradleIndex, tier = tier }
-	elseif name == "PenSlotBought" then
-		local penLevel, slots, cost, cash = ...
-		return { penLevel = penLevel, slots = slots, cost = cost, cash = cash }
-	end
-	return nil
-end
-
 local function connectSub(name: string, remote: RemoteEvent, sub: Sub)
 	if sub.conn then
 		return
 	end
-	sub.conn = remote.OnClientEvent:Connect(function(...: any)
-		local payload = eventPayload(name, ...)
+	sub.conn = remote.OnClientEvent:Connect(function(a: any, b: any, c: any, d: any)
 		local ok, err = pcall(function(): string
-			sub.fn(payload)
+			sub.fn(a, b, c, d)
 			return ""
 		end)
 		if not ok then
@@ -125,7 +109,7 @@ local function hook(name: string, remote: RemoteEvent)
 	end
 end
 
-local function subscribe(name: string, fn: (unknown) -> ()): () -> ()
+local function subscribe(name: string, fn: Listener): () -> ()
 	local list = subs[name]
 	if not list then
 		list = {}
@@ -199,27 +183,15 @@ function Net.requestCollectHoard(): boolean
 	return fire("RequestCollectHoard")
 end
 
-function Net.tierFromPayload(payload: unknown): string?
-	if type(payload) == "string" then
-		return payload
-	end
-	if type(payload) ~= "table" then
+function Net.findCradle(cradleIndex: number): Instance?
+	local penId = Players.LocalPlayer:GetAttribute("PenId")
+	if typeof(penId) ~= "number" then
 		return nil
 	end
-	local tier = (payload :: any).tier
-	if type(tier) == "string" then
-		return tier
-	end
-	return nil
-end
-
-function Net.cradleIndexFromPayload(payload: unknown): number?
-	if type(payload) ~= "table" then
-		return nil
-	end
-	local index = (payload :: any).cradleIndex
-	if type(index) == "number" then
-		return index
+	for _, inst in CollectionService:GetTagged("PenCradle") do
+		if inst:GetAttribute("PenId") == penId and inst:GetAttribute("Index") == cradleIndex then
+			return inst
+		end
 	end
 	return nil
 end
@@ -228,24 +200,46 @@ function Net.isGrabPrompt(prompt: ProximityPrompt): boolean
 	return prompt.Name == "GrabPrompt"
 end
 
-function Net.onEggGrabbed(fn: (unknown) -> ()): () -> ()
-	return subscribe("EggGrabbed", fn)
+function Net.onEggGrabbed(fn: (slotId: number, tier: string) -> ()): () -> ()
+	return subscribe("EggGrabbed", function(slotId: any, tier: any)
+		fn(if type(slotId) == "number" then slotId else 0, if type(tier) == "string" then tier else "")
+	end)
 end
 
-function Net.onEggDelivered(fn: (unknown) -> ()): () -> ()
-	return subscribe("EggDelivered", fn)
+function Net.onEggDelivered(
+	fn: (slotId: number, tier: string, cradleIndex: number, hatchEndsAt: number) -> ()
+): () -> ()
+	return subscribe("EggDelivered", function(slotId: any, tier: any, cradleIndex: any, hatchEndsAt: any)
+		fn(
+			if type(slotId) == "number" then slotId else 0,
+			if type(tier) == "string" then tier else "",
+			if type(cradleIndex) == "number" then cradleIndex else 0,
+			if type(hatchEndsAt) == "number" then hatchEndsAt else 0
+		)
+	end)
 end
 
-function Net.onCaught(fn: (unknown) -> ()): () -> ()
-	return subscribe("Caught", fn)
+function Net.onCaught(fn: (tier: string, stunSeconds: number) -> ()): () -> ()
+	return subscribe("Caught", function(tier: any, stunSeconds: any)
+		fn(if type(tier) == "string" then tier else "", if type(stunSeconds) == "number" then stunSeconds else 0)
+	end)
 end
 
-function Net.onDragonHatched(fn: (unknown) -> ()): () -> ()
-	return subscribe("DragonHatched", fn)
+function Net.onDragonHatched(fn: (cradleIndex: number, tier: string) -> ()): () -> ()
+	return subscribe("DragonHatched", function(cradleIndex: any, tier: any)
+		fn(if type(cradleIndex) == "number" then cradleIndex else 0, if type(tier) == "string" then tier else "")
+	end)
 end
 
-function Net.onPenSlotBought(fn: (unknown) -> ()): () -> ()
-	return subscribe("PenSlotBought", fn)
+function Net.onPenSlotBought(fn: (penLevel: number, slots: number, cost: number, cash: number) -> ()): () -> ()
+	return subscribe("PenSlotBought", function(penLevel: any, slots: any, cost: any, cash: any)
+		fn(
+			if type(penLevel) == "number" then penLevel else 0,
+			if type(slots) == "number" then slots else 0,
+			if type(cost) == "number" then cost else 0,
+			if type(cash) == "number" then cash else 0
+		)
+	end)
 end
 
 function Net.available(name: string): boolean

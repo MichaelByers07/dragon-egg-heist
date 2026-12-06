@@ -312,41 +312,19 @@ local function unmount(inst: Instance)
 	entries[inst] = nil
 end
 
-local function matches(entry: Entry, payload: unknown): boolean
-	local index = Net.cradleIndexFromPayload(payload)
-	if index == nil or entry.source:GetAttribute("Index") ~= index then
-		return false
-	end
-	local cradlePen = entry.source:GetAttribute("PenId")
-	local mine = Players.LocalPlayer:GetAttribute("PenId")
-	if typeof(cradlePen) == "number" and typeof(mine) == "number" then
-		return cradlePen == mine
-	end
-	return true
-end
-
-local function onHatched(payload: unknown)
-	local anyMatch = false
-	for _, entry in entries do
-		if matches(entry, payload) then
-			pop(entry)
-			entry.earning = true
-			entry.lastSecond = -1
-			render(entry)
-			anyMatch = true
-		end
-	end
-	if anyMatch then
+local function onHatched(cradleIndex: number, _tier: string)
+	local inst = Net.findCradle(cradleIndex)
+	if not inst then
 		return
 	end
-	for _, entry in entries do
-		local ends = entry.source:GetAttribute("HatchEndsAt")
-		local occupied = entry.source:GetAttribute("Occupied") == true
-		if occupied and typeof(ends) == "number" and (ends :: number) <= Workspace:GetServerTimeNow() then
-			pop(entry)
-			render(entry)
-		end
+	local entry = entries[inst]
+	if not entry then
+		return
 	end
+	pop(entry)
+	entry.earning = true
+	entry.lastSecond = -1
+	render(entry)
 end
 
 function CradleBillboards.start()
