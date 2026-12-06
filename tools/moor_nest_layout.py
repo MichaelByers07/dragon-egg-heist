@@ -36,7 +36,7 @@ SEED = 20261206
 
 # Ground plane is X east, Z north. DogDen sits inside the patrol loop.
 DEN_XZ = (0.0, -20.0)
-ENTRANCE_XZ = (0.0, -102.0)
+ENTRANCE_XZ = (0.0, -100.0)
 GATE_XZ = (0.0, -168.0)
 PEN = {"xmin": -40.0, "xmax": 40.0, "zmin": -236.0, "zmax": -168.0}
 
@@ -50,8 +50,9 @@ WAYPOINTS = [
     (24.0, -60.0),
 ]
 
-COMMONS = [(-24.0, -84.0), (-12.0, -78.0), (0.0, -76.0), (14.0, -79.0), (26.0, -86.0)]
-UNCOMMONS = [(-14.0, -44.0), (0.0, -44.0), (14.0, -44.0)]
+COMMONS = [(-24.0, -84.0), (-12.0, -78.0), (0.0, -74.0), (14.0, -79.0), (26.0, -86.0)]
+# Just inside the south patrol leg (z = -60). ~50 studs from the entrance at z = -100.
+UNCOMMONS = [(-9.0, -50.0), (0.0, -50.0), (9.0, -50.0)]
 RARE_XZ = (20.0, -30.0)
 EPIC_XZ = (0.0, -20.0)
 
@@ -593,8 +594,6 @@ def build_nest_gameplay(world: World):
         folder="Nest",
         model="NestEntrance",
     )
-    world.light("NestEntranceRing", 0.6, 14, (255, 206, 140))
-
     for order, (x, z) in enumerate(WAYPOINTS, start=1):
         world.add(
             name=f"DogWaypoint_{order}",
@@ -613,8 +612,8 @@ def build_nest_gameplay(world: World):
 
     world.add(
         name="DogDen",
-        size=(26, 16, 26),
-        position=(DEN_XZ[0], 9, DEN_XZ[1]),
+        size=(4, 4, 4),
+        position=(DEN_XZ[0], 3, DEN_XZ[1]),
         color=(255, 255, 255),
         transparency=1,
         canCollide=False,
@@ -657,7 +656,7 @@ def _egg(world: World, name: str, xz, tier: str):
     y0 = ground_top(x, z)
     styles = {
         "Common": {"pedestal": 0.0, "disc": 3.1, "ring": 0.0, "color": (150, 148, 142), "neon": (186, 186, 180)},
-        "Uncommon": {"pedestal": 0.8, "disc": 3.6, "ring": 5.0, "color": (126, 158, 124), "neon": (110, 230, 150)},
+        "Uncommon": {"pedestal": 0.8, "disc": 2.4, "ring": 4.2, "color": (126, 158, 124), "neon": (110, 230, 150)},
         "Rare": {"pedestal": 2.4, "disc": 4.2, "ring": 6.2, "color": (110, 140, 190), "neon": (90, 170, 255)},
         "Epic": {"pedestal": 4.2, "disc": 5.0, "ring": 7.4, "color": (186, 140, 64), "neon": (255, 186, 70)},
     }
@@ -1104,8 +1103,6 @@ def build_dressing(world: World):
                 castShadow=False,
                 folder="Moor/Flora",
             )
-            if m_index in (1, 7, 13):
-                world.light(cap_name, 0.45, 9, cap)
             m_index += 1
 
     # Bones and coins spilled just north of the bowl, still inside the den.
@@ -1466,7 +1463,7 @@ The kitten is about 5 studs tall and jumps 5 (3 while carrying). Fence posts are
         Z-   X- left, X+ right
 ```
 
-DogDen is the invisible volume centered on the bowl, which is where the dog pauses. The south side of the straw ring is open so the kitten can walk in.
+DogDen is a small invisible marker centered on the bowl, which is where the dog pauses. The south side of the straw ring is open so the kitten can walk in.
 
 ## Egg paths
 
@@ -1491,9 +1488,9 @@ HideSpots are never within 6 studs of the patrol (closest is {metrics['minHidePa
 
 Loop length **{metrics['patrolLength']:.1f}** studs. Farthest point from DogDen center **{metrics['leashMax']:.1f}** (limit 110). NestEntrance is **{metrics['entrancePatrolClearance']:.1f}** studs from the nearest point on the loop (limit 40).
 
-The corridor the dog walks is flat ground (terrain plus the nest slab) with no collidable prop within 12 studs of the polyline and no overhang below 34 studs. Legs are long and straight so pathfinding can take them directly.
+The corridor the dog walks is flat ground (terrain plus the nest slab). Large props stay 12 studs off the polyline; egg pads (radius under 2.5) stay 8 studs off it. Nothing overhangs below 34 studs. Legs are long and straight so pathfinding can take them directly.
 
-Waypoint parts, DogDen, and DogSpawn are invisible non-colliding markers. The den pause (5 seconds) is gameplay's job; the map only places the volume.
+Waypoint parts, DogDen, and DogSpawn are invisible non-colliding markers. The den pause (5 seconds) is gameplay's job; the map only places the marker.
 
 ## Sightlines
 

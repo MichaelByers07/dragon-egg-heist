@@ -6,22 +6,33 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MapTags = require(ReplicatedStorage.Shared.MapTags)
+local Attributes = require(ReplicatedStorage.Shared.Attributes)
+local Tags = require(ReplicatedStorage.Shared.Tags)
 local Layout = require(script.Parent.Layout) :: any
 
 local Builder = {}
 
 local EXACT_COUNTS: { [string]: number } = {
-	[MapTags.PlayerSpawn] = 1,
-	[MapTags.NestEntrance] = 1,
-	[MapTags.HomeGate] = 1,
-	[MapTags.PenCradle] = 12,
-	[MapTags.HoardPad] = 1,
-	[MapTags.ExpansionPost] = 1,
-	[MapTags.EggSlot] = 10,
-	[MapTags.DogWaypoint] = 6,
-	[MapTags.DogDen] = 1,
-	[MapTags.DogSpawn] = 1,
+	[Tags.PlayerSpawn] = 1,
+	[Tags.NestEntrance] = 1,
+	[Tags.HomeGate] = 1,
+	[Tags.PenCradle] = 12,
+	[Tags.HoardPad] = 1,
+	[Tags.ExpansionPost] = 1,
+	[Tags.EggSlot] = 10,
+	[Tags.DogWaypoint] = 6,
+	[Tags.DogDen] = 1,
+	[Tags.DogSpawn] = 1,
+}
+
+-- These stay loaded (or stream as one model). Decor is left on the default
+-- streaming mode so it can drop out at distance.
+local PERSISTENT_TAGS: { [string]: boolean } = {
+	[Tags.EggSlot] = true,
+	[Tags.PenCradle] = true,
+	[Tags.HoardPad] = true,
+	[Tags.ExpansionPost] = true,
+	[Tags.HomeGate] = true,
 }
 
 local function cframeOf(spec): CFrame
@@ -76,6 +87,10 @@ local function makePart(spec): BasePart
 		if spec.className == "Part" and spec.shape ~= "" then
 			inst.Shape = Enum.PartType[spec.shape]
 		end
+	elseif inst:IsA("MeshPart") then
+		local mesh = inst :: MeshPart
+		mesh.RenderFidelity = Enum.RenderFidelity.Automatic
+		mesh.CollisionFidelity = Enum.CollisionFidelity.Box
 	end
 
 	if inst:IsA("SpawnLocation") then
@@ -158,16 +173,16 @@ local function assertContract()
 			error(`Map tag {tag} count is {got}, expected {expected}`)
 		end
 	end
-	if #CollectionService:GetTagged(MapTags.HideSpot) < 8 then
+	if #CollectionService:GetTagged(Tags.HideSpot) < 8 then
 		error("Map is missing HideSpots")
 	end
-	if #CollectionService:GetTagged(MapTags.DogSightBlocker) < 4 then
+	if #CollectionService:GetTagged(Tags.DogSightBlocker) < 4 then
 		error("Map is missing DogSightBlockers")
 	end
 
 	local seenIndex: { [number]: boolean } = {}
-	for _, inst in CollectionService:GetTagged(MapTags.PenCradle) do
-		local index = inst:GetAttribute(MapTags.Attribute.Index)
+	for _, inst in CollectionService:GetTagged(Tags.PenCradle) do
+		local index = inst:GetAttribute(Attributes.Index)
 		if typeof(index) ~= "number" or index % 1 ~= 0 or seenIndex[index] then
 			error(`PenCradle Index {tostring(index)} is missing or duplicated`)
 		end
@@ -175,12 +190,76 @@ local function assertContract()
 	end
 
 	local seenOrder: { [number]: boolean } = {}
-	for _, inst in CollectionService:GetTagged(MapTags.DogWaypoint) do
-		local order = inst:GetAttribute(MapTags.Attribute.Order)
+	for _, inst in CollectionService:GetTagged(Tags.DogWaypoint) do
+		local order = inst:GetAttribute(Attributes.Order)
 		if typeof(order) ~= "number" or order % 1 ~= 0 or seenOrder[order] then
 			error(`DogWaypoint Order {tostring(order)} is missing or duplicated`)
 		end
 		seenOrder[order] = true
+	end
+end
+
+local function isPersistent(inst: Instance): boolean
+	for _, tagName in CollectionService:GetTags(inst) do
+		if PERSISTENT_TAGS[tagName] then
+			return true
+		end
+	end
+	return false
+end
+
+local function gameplayTagged(inst: Instance): boolean
+	local current: Instance? = inst
+	while current and current.Name ~= "Map" do
+		for _, tagName in CollectionService:GetTags(current) do
+			if EXACT_COUNTS[tagName] or tagName == Tags.HideSpot or tagName == Tags.DogSightBlocker then
+				return true
+			end
+		end
+		current = current.Parent
+	end
+	return false
+end
+
+-- Persistent models for the pieces players look for from across the moor.
+-- Tags stay on the instance that already has them. A bare part gets a wrapper.
+local function pinPersistent(map: Folder)
+	local targets: { Instance } = {}
+	for _, inst in map:GetDescendants() do
+		if isPersistent(inst) then
+			table.insert(targets, inst)
+		end
+	end
+	for _, inst in targets do
+		if inst:IsA("Model") then
+			inst.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		elseif inst.Parent ~= nil then
+			local wrapper = Instance.new("Model")
+			wrapper.Name = `{inst.Name}_Persist`
+			wrapper.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+			local parent = inst.Parent
+			inst.Parent = wrapper
+			if inst:IsA("BasePart") then
+				wrapper.PrimaryPart = inst
+			end
+			wrapper.Parent = parent
+		end
+	end
+end
+
+-- Decor does not take touch or query traffic. Hide spots and sight blockers
+-- stay queryable so the dog ray and the hide check can hit them.
+local function prepDecor(map: Folder)
+	for _, inst in map:GetDescendants() do
+		if inst:IsA("MeshPart") then
+			local mesh = inst :: MeshPart
+			mesh.RenderFidelity = Enum.RenderFidelity.Automatic
+			mesh.CollisionFidelity = Enum.CollisionFidelity.Box
+		end
+		if inst:IsA("BasePart") and not gameplayTagged(inst) then
+			inst.CanTouch = false
+			inst.CanQuery = false
+		end
 	end
 end
 
@@ -261,6 +340,9 @@ function Builder.build(): number
 		light.Shadows = false
 		light.Parent = parent
 	end
+
+	pinPersistent(map)
+	prepDecor(map)
 
 	assertContract()
 	return created

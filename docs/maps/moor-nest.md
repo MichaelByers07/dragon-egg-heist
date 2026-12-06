@@ -12,8 +12,8 @@ Coordinates: **X is east, Y is up, Z is north.** The ground surface is Y = 0. Di
 | --- | --- | --- |
 | Pen | south, outside the leash | X −40 to 40, Z −236 to −168 (80 × 68) |
 | Home Gate | middle of the north fence | clear opening 4 wide × 6 tall |
-| Moor path | gate to nest entrance | about 66 studs, dirt ribbon 9.5 wide |
-| Nest entrance | catch-toss pad | (0, -102), 12-stud stone disc |
+| Moor path | gate to nest entrance | about 68 studs, dirt ribbon 9.5 wide |
+| Nest entrance | catch-toss pad | (0, -100), 12-stud stone disc |
 | Patrol loop | inside the lair | 6 waypoints, 260.7 studs around |
 | Den / nest bowl | inside the loop | center (0, -20), straw bowl radius ~10 |
 | Leash | circle around DogDen | radius 110. Patrol stays within 46.6. Pen's north fence is 148 away |
@@ -44,7 +44,7 @@ The kitten is about 5 studs tall and jumps 5 (3 while carrying). Fence posts are
         Z-   X- left, X+ right
 ```
 
-DogDen is the invisible volume centered on the bowl, which is where the dog pauses. The south side of the straw ring is open so the kitten can walk in.
+DogDen is a small invisible marker centered on the bowl, which is where the dog pauses. The south side of the straw ring is open so the kitten can walk in.
 
 ## Egg paths
 
@@ -52,23 +52,23 @@ Walking length is the designed route from NestEntrance, not a straight line thro
 
 | Egg | Tier | Path | Target |
 | --- | --- | --- | --- |
-| Egg_Common_1 | Common | 30.0 | 30 |
-| Egg_Common_2 | Common | 26.8 | 30 |
+| Egg_Common_1 | Common | 28.8 | 30 |
+| Egg_Common_2 | Common | 25.1 | 30 |
 | Egg_Common_3 | Common | 26.0 | 30 |
-| Egg_Common_4 | Common | 26.9 | 30 |
-| Egg_Common_5 | Common | 30.5 | 30 |
-| Egg_Uncommon_1 | Uncommon | 59.7 | 50 |
-| Egg_Uncommon_2 | Uncommon | 58.0 | 50 |
-| Egg_Uncommon_3 | Uncommon | 59.7 | 50 |
-| Egg_Rare | Rare | 79.2 | 80 |
-| Egg_Epic | Epic | 120.8 | 120 |
+| Egg_Common_4 | Common | 25.2 | 30 |
+| Egg_Common_5 | Common | 29.5 | 30 |
+| Egg_Uncommon_1 | Uncommon | 50.8 | 50 |
+| Egg_Uncommon_2 | Uncommon | 50.0 | 50 |
+| Egg_Uncommon_3 | Uncommon | 50.8 | 50 |
+| Egg_Rare | Rare | 77.2 | 80 |
+| Egg_Epic | Epic | 118.8 | 120 |
 
 - **Common** sits on the outer arc, south of the patrol. While the dog walks the south leg it faces along the leg, so those eggs sit outside its 80° cone for most of the loop. Each one has a HideSpot within 15 studs, on the side away from the dog.
 - **Uncommon** is just inside the south leg. The straight walk from the entrance crosses that one leg and no other. HideSpots along the return are at most 25 studs apart.
 - **Rare** is inside the loop, off the bowl. Return hides are at most 20 studs apart.
 - **Epic** is in the den, in the straw bowl. The route bends through the lair so the walk is about 120 studs. Return hides are at most 18 studs apart.
 
-HideSpots are never within 6 studs of the patrol (closest is 6.3). Pairs sit at least 8.0 studs apart, so a player can leave one bush and reset at another. Count: 33.
+HideSpots are never within 6 studs of the patrol (closest is 6.5). Pairs sit at least 8.0 studs apart, so a player can leave one bush and reset at another. Count: 30.
 
 ## Patrol
 
@@ -81,11 +81,11 @@ HideSpots are never within 6 studs of the patrol (closest is 6.3). Pairs sit at 
 | 5 | -24.0 | -60.0 | 48.0 |
 | 6 | 24.0 | -60.0 | 41.2 |
 
-Loop length **260.7** studs. Farthest point from DogDen center **46.6** (limit 110). NestEntrance is **42.0** studs from the nearest point on the loop (limit 40).
+Loop length **260.7** studs. Farthest point from DogDen center **46.6** (limit 110). NestEntrance is **40.0** studs from the nearest point on the loop (limit 40).
 
-The corridor the dog walks is flat ground (terrain plus the nest slab) with no collidable prop within 12 studs of the polyline and no overhang below 34 studs. Legs are long and straight so pathfinding can take them directly.
+The corridor the dog walks is flat ground (terrain plus the nest slab). Large props stay 12 studs off the polyline; egg pads (radius under 2.5) stay 8 studs off it. Nothing overhangs below 34 studs. Legs are long and straight so pathfinding can take them directly.
 
-Waypoint parts, DogDen, and DogSpawn are invisible non-colliding markers. The den pause (5 seconds) is gameplay's job; the map only places the volume.
+Waypoint parts, DogDen, and DogSpawn are invisible non-colliding markers. The den pause (5 seconds) is gameplay's job; the map only places the marker.
 
 ## Sightlines
 
@@ -93,7 +93,7 @@ Dog vision in the design is 40 studs and an 80° cone, facing along the current 
 
 ## Part count
 
-**1081** parts. Budget 2,500. Everything is anchored. Small flora has `CastShadow` off. No unions, no per-frame scripts, no asset ids.
+**1066** parts. Budget 2,500. Everything is anchored. Small flora has `CastShadow` off. No unions, no per-frame scripts, no asset ids.
 
 ## What Michael can tweak in Studio
 

@@ -2,9 +2,9 @@
 
 Gameplay finds the map **only** through `CollectionService` tags. There is no fixed path. The parts live under `Workspace.Map` so a person can find them in Studio, but scripts must not depend on that folder layout.
 
-Tag strings are the constants in `src/shared/MapTags.luau` (`ReplicatedStorage.Shared.MapTags`). Change a name there, not in a second list.
+Tag strings live in `src/shared/Tags.luau` (`ReplicatedStorage.Shared.Tags`). Attribute names live in `src/shared/Attributes.luau`. Those two files are the same modules as the gameplay branch. Do not add a second list.
 
-**`docs/CONTRACTS.md` wins** if it disagrees with this file or with `MapTags`. This map was built to the names below. If Jimmy's contract renames a tag, update `MapTags` and the layout generator together.
+**`docs/CONTRACTS.md` wins** if it disagrees with this file. If a merge with the gameplay branch conflicts on `Tags.luau` or `Attributes.luau`, keep the gameplay branch's copy.
 
 ## Where the map comes from
 
@@ -22,12 +22,18 @@ Tag strings are the constants in `src/shared/MapTags.luau` (`ReplicatedStorage.S
 | `ExpansionPost` | 1 | Post inside the pen, near the gate | — |
 | `EggSlot` | 10 | Pedestals in the lair | `Tier` string: `Common` ×5, `Uncommon` ×3, `Rare` ×1, `Epic` ×1 |
 | `DogWaypoint` | 6 | Invisible patrol markers | `Order` integer 1..6, unique. The dog walks 1→2→3→4→5→6→1 |
-| `DogDen` | 1 | Invisible volume where the dog pauses. Center is the leash origin | — |
+| `DogDen` | 1 | Small invisible marker where the dog pauses. Center is the leash origin | — |
 | `DogSpawn` | 1 | Invisible point where the dog appears, just south of the bowl | — |
 | `HideSpot` | many | Bush or barrel the kitten can reset in. Bushes are models; the **root** is tagged and has a `PrimaryPart` | — |
 | `DogSightBlocker` | many | Rocks the dog's line-of-sight ray should hit | — |
 
-`Index`, `Order`, and `Tier` are the attribute names in `MapTags.Attribute`. Tier values are `MapTags.Tier`.
+`Index`, `Order`, and `Tier` are `Attributes.Index`, `Attributes.Order`, and `Attributes.Tier`. Tier values are the strings `Common`, `Uncommon`, `Rare`, and `Epic`.
+
+## Streaming
+
+`EggSlot`, `PenCradle`, `HoardPad`, and `ExpansionPost` are Models with `ModelStreamingMode = Persistent`. `HomeGate` stays tagged on its invisible part; that part is parented under a Persistent model. Decor, hide spots, and sight blockers use the default streaming mode. There are no MeshParts. If one is added, the builder sets `RenderFidelity = Automatic` and `CollisionFidelity = Box`. Decor parts are `CanTouch` false and `CanQuery` false. Hide spots and sight blockers stay `CanQuery` true.
+
+Dynamic lights: four pen lanterns, plus one on the Rare slot and one on the Epic slot. No particle emitters. The den marker is a 4-stud invisible part, not a large transparent volume.
 
 ## Part rules
 
@@ -52,7 +58,7 @@ Tag strings are the constants in `src/shared/MapTags.luau` (`ReplicatedStorage.S
 - each common egg has a HideSpot within 15 studs
 - hide spacing along the return route is ≤25 (Uncommon), ≤20 (Rare), ≤18 (Epic)
 - the pen sits clearly outside the 110-stud leash
-- collidable props leave a 12-stud corridor around the patrol for the dog
+- large collidable props leave a 12-stud corridor around the patrol; pads with radius ≤ 2.5 stay 8 studs off the polyline
 - part count is under 2,500
 
 Measured numbers for this layout are in `docs/maps/moor-nest.md`.

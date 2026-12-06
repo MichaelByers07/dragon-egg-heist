@@ -35,6 +35,7 @@
     },
 
     "Workspace": {
+      "$className": "Workspace",
       "$properties": {
         "StreamingEnabled": true,
         "StreamingMinRadius": 128,

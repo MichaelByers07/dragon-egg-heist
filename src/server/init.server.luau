@@ -12,6 +12,9 @@ local MapService = require(script.Services.MapService)
 
 Remotes.createAll()
 
+-- Builds Workspace.Map and removes Workspace.DevGreybox. If GreyboxService from
+-- the gameplay branch is also started, it has to run after this: it skips
+-- itself once EggSlots exist.
 MapService.start()
 HandshakeService.start()
 

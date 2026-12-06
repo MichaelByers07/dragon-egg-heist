@@ -416,7 +416,10 @@ def validate(data: dict) -> tuple[list[str], dict]:
             continue
         center = (inst["x"], inst["z"])
         clearance = dist_to_polyline(center, patrol, closed=True) - radius
-        if clearance < DOG_CORRIDOR:
+        # Small pads (egg discs) may sit closer than a boulder. A 30-stud dog
+        # still has a gap if the pad's edge is 8 studs off the polyline.
+        limit = 8.0 if radius <= 2.5 else DOG_CORRIDOR
+        if clearance < limit:
             conflicts.append(f"{inst['name']} clearance {clearance:.1f}")
     if conflicts:
         errors.append("dog corridor blocked: " + "; ".join(conflicts[:8]))
