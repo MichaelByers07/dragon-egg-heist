@@ -1,21 +1,20 @@
 --!strict
--- Placeholder guard dog. This pass patrols the tagged waypoints (pause, den
--- pause, head sweep, stuck teleport). Chase, hearing, and bonk reuse this
--- model. It is tagged GuardDog and Persistent so every client can see the
--- patrol from their pen.
+-- Placeholder guard dog. The model is tagged GuardDog and Persistent so every
+-- client can see it from their pen. DogLoop runs patrol, chase, and catch.
 -- https://create.roblox.com/docs/reference/engine/classes/PVInstance#PivotTo
 -- https://create.roblox.com/docs/workspace/streaming
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Tags = require(ReplicatedStorage.Shared.Tags)
 local Billboard = require(script.Parent.Parent.Billboard)
 local MapQuery = require(script.Parent.Parent.MapQuery)
+local MapReady = require(script.Parent.Parent.MapReady)
 local RenderPrep = require(script.Parent.Parent.RenderPrep)
+local DogLoop = require(script.Parent.DogLoop)
 
 local DogService = {}
 
@@ -143,6 +142,7 @@ local function denWaypointIndex(waypoints: { BasePart }): number
 end
 
 function DogService.start()
+	MapReady.waitFor(Tags.DogWaypoint)
 	local waypoints = MapQuery.sortedParts(Tags.DogWaypoint, Attributes.Order)
 	if #waypoints == 0 then
 		warn(`{Config.LogPrefix}[Server] No DogWaypoint parts; the dog will not patrol`)
@@ -175,24 +175,6 @@ function DogService.start()
 	end
 
 	local denIndex = denWaypointIndex(waypoints)
-	local targetIndex = 1
-	local bestDist = math.huge
-	for index, waypoint in waypoints do
-		local distance = (standOn(waypoint) - origin).Magnitude
-		if distance < bestDist then
-			bestDist = distance
-			targetIndex = index
-		end
-	end
-	if bestDist <= Config.Dog.ArriveDistance then
-		targetIndex = (targetIndex % #waypoints) + 1
-	end
-
-	local pauseUntil = 0
-	local pauseBase: CFrame? = nil
-	local stuckTime = 0
-	local lastDistance = math.huge
-
 	local route = 0
 	for index, waypoint in waypoints do
 		local ahead = waypoints[(index % #waypoints) + 1]
@@ -202,67 +184,15 @@ function DogService.start()
 		`{Config.LogPrefix}[Server] Dog patrolling {#waypoints} waypoints, route {string.format("%.0f", route)} studs`
 	)
 
-	RunService.Heartbeat:Connect(function(dt: number)
-		local target = waypoints[targetIndex]
-		if not target then
-			return
-		end
-		local feet = dog:GetPivot().Position
-		local goal = standOn(target)
+	DogLoop.start(dog, waypoints, denIndex, stateLabel)
+end
 
-		if pauseBase and os.clock() < pauseUntil then
-			local sweep = math.sin(os.clock() * 1.5) * math.rad(Config.Dog.HeadSweepDegrees)
-			dog:PivotTo(pauseBase * CFrame.Angles(0, sweep, 0))
-			return
-		end
-		pauseBase = nil
+function DogService.sees(player: Player): boolean
+	return DogLoop.sees(player)
+end
 
-		local offset = Vector3.new(goal.X - feet.X, 0, goal.Z - feet.Z)
-		local distance = offset.Magnitude
-		if distance <= Config.Dog.ArriveDistance then
-			local duration = if targetIndex == denIndex
-				then Config.Dog.DenPauseSeconds
-				else Config.Dog.WaypointPauseSeconds
-			local upcoming = waypoints[(targetIndex % #waypoints) + 1]
-			local face = if upcoming then standOn(upcoming) else goal + Vector3.new(0, 0, -1)
-			pauseBase = flatLook(Vector3.new(goal.X, feet.Y, goal.Z), face)
-			pauseUntil = os.clock() + duration
-			dog:PivotTo(pauseBase)
-			targetIndex = (targetIndex % #waypoints) + 1
-			stuckTime = 0
-			lastDistance = math.huge
-			return
-		end
-
-		if distance < lastDistance - 0.4 then
-			lastDistance = distance
-			stuckTime = 0
-		else
-			stuckTime += dt
-			if stuckTime >= Config.Dog.StuckSeconds then
-				dog:PivotTo(CFrame.new(goal.X, feet.Y, goal.Z))
-				stuckTime = 0
-				lastDistance = math.huge
-				warn(
-					`{Config.LogPrefix}[Server] Dog was stuck; moved it to waypoint {target:GetAttribute(
-						Attributes.Order
-					)}`
-				)
-				return
-			end
-		end
-
-		local speed = Config.Dog.Speed.Patrol
-		local stepDistance = math.min(distance, speed * dt)
-		local direction = if distance > 0.05 then offset.Unit else Vector3.zero
-		local nextFeet = Vector3.new(feet.X, goal.Y, feet.Z) + direction * stepDistance
-		if direction.Magnitude > 0 then
-			dog:PivotTo(flatLook(nextFeet, nextFeet + direction))
-		end
-		if stateLabel and stateLabel.Text ~= "Patrol" then
-			stateLabel.Text = "Patrol"
-		end
-	end)
+function DogService.bonk(player: Player): string
+	return DogLoop.bonk(player)
 end
 
 return table.freeze(DogService)

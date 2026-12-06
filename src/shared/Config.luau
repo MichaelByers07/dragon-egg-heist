@@ -5,7 +5,7 @@
 
 local Config = {
 	GameName = "Dragon Egg Heist",
-	Version = "0.2.0",
+	Version = "0.3.0",
 	LogPrefix = "[DragonEggHeist]",
 
 	-- Design cap. Michael sets the real Players.MaxPlayers in Studio Game Settings.

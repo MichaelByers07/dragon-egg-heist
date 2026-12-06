@@ -20,6 +20,7 @@ export type RemoteName =
 	| "PenSlotBought"
 	| "HoardCollected"
 	| "DragonReleased"
+	| "BonkResolved"
 
 local NAMES: { RemoteName } = {
 	"ClientReady",
@@ -34,6 +35,7 @@ local NAMES: { RemoteName } = {
 	"PenSlotBought",
 	"HoardCollected",
 	"DragonReleased",
+	"BonkResolved",
 }
 table.freeze(NAMES)
 

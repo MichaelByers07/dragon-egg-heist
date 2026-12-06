@@ -25,20 +25,17 @@ function MovementController.start()
 	local sprintHeld = false
 	local lastSent: Types.MoveMode? = nil
 
-	local function desired(): Types.MoveMode
+	local function push()
 		local carried = player:GetAttribute(Attributes.CarriedEggTier)
 		local carrying = type(carried) == "string" and carried ~= ""
+		local mode: Types.MoveMode
 		if sprintHeld and not carrying then
-			return "Sprint"
+			mode = "Sprint"
+		elseif sneakOn then
+			mode = "Sneak"
+		else
+			mode = "Walk"
 		end
-		if sneakOn then
-			return "Sneak"
-		end
-		return "Walk"
-	end
-
-	local function push()
-		local mode = desired()
 		if mode == lastSent then
 			return
 		end

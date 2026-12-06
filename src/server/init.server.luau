@@ -1,6 +1,13 @@
 --!strict
--- Server entry point (ServerScriptService.Server). Creates remotes first, then starts each
--- service in order. Add new services to src/server/Services and start them here.
+-- Server entry point (ServerScriptService.Server).
+-- Start order is the map integration point:
+--   1. Remotes
+--   2. MapService.start() goes here, before greybox, when the map builder adds it
+--   3. GreyboxService — skipped when a real EggSlot exists outside DevGreybox
+--   4. Gameplay — each service waits for its tags, then keeps listening
+-- StreamingEnabled is set on Workspace in default.project.json. It is not
+-- writable from a running script in a published place.
+-- https://create.roblox.com/docs/workspace/streaming
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,21 +19,28 @@ local GreyboxService = require(script.Services.GreyboxService)
 local EggService = require(script.Services.EggService)
 local PenService = require(script.Services.PenService)
 local PlayerService = require(script.Services.PlayerService)
+local ProfileService = require(script.Services.ProfileService)
 local MovementService = require(script.Services.MovementService)
+local HideService = require(script.Services.HideService)
 local DogService = require(script.Services.DogService)
+local SwordService = require(script.Services.SwordService)
+local BonkService = require(script.Services.BonkService)
 
 Remotes.createAll()
 
--- StreamingEnabled is set on Workspace in default.project.json. It is not
--- writable from a running script in a published place, so it is not set here.
--- https://create.roblox.com/docs/workspace/streaming
+-- MapService.start()
 
 GreyboxService.start()
+
 EggService.start()
 PenService.start()
 PlayerService.start()
+ProfileService.start()
 MovementService.start()
+HideService.start()
 DogService.start()
+SwordService.start()
+BonkService.start()
 HandshakeService.start()
 
 print(

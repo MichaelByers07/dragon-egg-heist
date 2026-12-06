@@ -5,8 +5,8 @@ who sneaks into a dragon's nest past a giant guard dog, steals eggs, carries the
 base pen, hatches baby dragons that earn cash, and spends that cash on upgrades.
 
 This repository is the game's source code, managed with [Rojo](https://rojo.space/docs/v7/).
-The playable greybox (movement, a patrolling dog, tiered eggs, and the pens) is in progress
-on top of the Rojo scaffold. The interface the UI and the map build against is
+The playable greybox covers the core loop: sneak, steal, deliver, hatch, collect, and bonk.
+The interface the UI and the map build against is
 [docs/CONTRACTS.md](docs/CONTRACTS.md). The knight kitten `StarterCharacter` is still not in
 the repo: you spawn as your normal avatar, and the server sets walk, sneak, and sprint speed.
 
@@ -22,13 +22,15 @@ or `Persistent`.
 ## Try the greybox in Studio
 
 1. Sync with Rojo (steps below) and press **Play**.
-2. You appear in a pen. The leaderboard shows **Cash 0**. A hint near the nest entrance says the controls.
-3. **WASD** walks, **C** toggles sneak, **Left Shift** sprints (stamina runs out after about 4 seconds). On a phone, **Sneak** and **Sprint** buttons sit above the thumbstick and the jump button. Jump is the normal jump button / spacebar.
-4. Walk toward the sandy nest (through the cyan gate). Ten eggs sit on pedestals with tier labels (`Common · Pebble Egg`, and so on). Rarer eggs are deeper in.
-5. A big tan dog walks a loop of waypoints, pauses, and looks around. Its billboard says **Patrol** while `Config.Dev.ShowDogStateBillboard` is true.
-6. Each pen has 12 cradles. The front four say **Empty**. The other eight say **Locked**. There is a gold **Hoard** pad and a blue **Expand** post. They do not spend cash yet.
+2. You appear in a pen, facing the nest. The leaderboard shows **Cash 0**. A hint near the nest entrance lists the controls.
+3. **WASD** walks, **C** toggles sneak, **Left Shift** holds sprint (stamina runs out after about 4 seconds). On a phone, **Sneak**, **Sprint**, and **Bonk** buttons sit above the thumbstick. Jump is the normal jump button / spacebar. A wooden sword is already in your hand. It is a normal Tool, not part of the avatar.
+4. Walk through the cyan **gate** into the sandy nest. Ten eggs have tier labels (`Common · Pebble Egg`, and so on). Rarer eggs are deeper in. Hold **E** on a pedestal to grab. The egg rides in front of you, and you cannot sprint while carrying it.
+5. The tan dog patrols, then investigates noise and vision. Sneak. **H** tucks you into a bush when the dog is not looking. **F** bonks with the equipped sword (8 second cooldown, no bonk while carrying). Getting caught tosses you onto the nest entrance pad and returns the egg.
+6. Carry the egg back through **your** cyan gate. It lands in the first open cradle. The first egg you ever deliver hatches in 5 seconds. Later eggs use the tier time (20s common, 60s uncommon, 180s rare, 360s epic). The cradle label counts down, then a small dragon appears.
+7. Stand on the gold **Hoard** pad (or use its prompt) to bank the cash into the leaderboard. The blue **Expand** post buys the next cradle. The first one costs 600, and a common dragon makes 1 cash per second, so that purchase is a long sit.
+8. Saving: with **Game Settings → Security → Enable Studio Access to API Services** on, leave and rejoin and the dragons and cash should still be there. With it off, the server warns once and keeps the session in memory only.
 
-Grabbing, hatching, the chase, and saving are still being added. The checklist in the pull request is the current cut.
+The pull request lists the cuts against the design (greybox distances, placeholder art, no HUD).
 
 ## What is Rojo, in one paragraph
 
@@ -238,8 +240,8 @@ Open **View > Output** ([Output window](https://create.roblox.com/docs/studio/ou
 ```
 [DragonEggHeist][Server] DevGreybox ready: ...
 [DragonEggHeist][Server] Dog patrolling 6 waypoints, route ... studs
-[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.2.0, design cap 8 players)
-[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.2.0)
+[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.3.0, design cap 8 players)
+[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.3.0)
 [DragonEggHeist][Server] ClientReady received from <YourName>
 ```
 

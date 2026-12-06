@@ -47,7 +47,7 @@ On each part tagged `PenCradle`. The map sets `Index` and `PenId`. The server se
 | `Tier` | Server | string | `""` if empty, otherwise the tier name. |
 | `HatchEndsAt` | Server | number | `GetServerTimeNow` timestamp when the egg becomes a dragon. `0` if it is not counting down. |
 | `Occupied` | Server | boolean | True when an egg or a hatched dragon is in the cradle. |
-| `Locked` | Server | boolean | True when this cradle is past the owner's unlocked slots. |
+| `Locked` | Server | boolean | Always a boolean. `true` when this cradle is past the owner's unlocked slots. `false` when it is unlocked. |
 
 How to tell the states apart:
 
@@ -72,7 +72,7 @@ owns those `ProximityPrompt`s. See [Prompts](#prompts).
 | Name | Payload | Rate limit | Rules the server enforces |
 | --- | --- | --- | --- |
 | `ClientReady` | none | 2 per 10 s | Bootstrap ping. |
-| `RequestMoveMode` | `mode: string` = `Walk` \| `Sneak` \| `Sprint` | 12 per 1 s | Sprint is ignored while carrying, hidden, stunned, or below 20 stamina (unless a sprint is already in progress). Speed is applied on the server. |
+| `RequestMoveMode` | one string: `Walk` \| `Sneak` \| `Sprint` | 12 per 1 s | Not a table. Sprint is ignored while carrying, hidden, stunned, or below 20 stamina (unless a sprint is already in progress). Speed is applied on the server. |
 | `RequestBonk` | none | 4 per 1 s | Not while carrying, hidden, or stunned. Personal cooldown 8 s. Range 5 studs, 100° arc in front of the character. |
 | `RequestBuyPenSlot` | none | 2 per 2 s | Player must be within 12 studs of **their** `ExpansionPost`. Cash must cover `NextPenCost`. Level max 8. |
 | `RequestCollectHoard` | none | 4 per 1 s | Player must be within 10 studs of **their** `HoardPad`. Walking onto the pad collects without this remote; the remote is the same action. |
@@ -90,6 +90,7 @@ Fired only to the player it concerns. No client should fire these.
 | `PenSlotBought` | `penLevel: number`, `slots: number`, `cost: number`, `cash: number` |
 | `HoardCollected` | `amount: number`, `cash: number` |
 | `DragonReleased` | `cradleIndex: number`, `tier: string` |
+| `BonkResolved` | `result: string` = `landed` \| `immune` \| `miss`. The client uses this to scale the bonk burst. |
 
 ## Map tags
 
@@ -127,7 +128,7 @@ action is live, as a child of the tagged part:
 
 | Prompt name | Parent | Hold | Distance | Action |
 | --- | --- | --- | --- | --- |
-| `StealPrompt` | `EggSlot` | 0.5 s | 8 studs (Common, Uncommon) or 12 (Rare, Epic). Server checks the same distance, plus 1 stud of slack. | Grab. |
+| `GrabPrompt` | `EggSlot` | 0.5 s | 8 studs (Common, Uncommon) or 12 (Rare, Epic). Server checks the same distance, plus 1 stud of slack. | Grab. |
 | `HidePrompt` | `HideSpot` | 0 (tap toggles) | default | Hide or leave. Leaving is always allowed. |
 | `ReleasePrompt` | occupied `PenCradle` | 1.5 s, then a second tap to confirm | on the cradle | Release a hatched dragon for 0 cash. |
 | `BuyPrompt` | `ExpansionPost` | 0 | on the post | Client fires `RequestBuyPenSlot`. |
@@ -147,6 +148,19 @@ exists.
 | Vision origin | `Attachment` named `Eyes` on `Head` | Raycast starts here. |
 | Catch origin | `Attachment` named `Mouth` on `Snout` | Catch radius is measured from here, not from the model's center. |
 | Parts | all | `CanCollide = false` so the dog does not push kittens. `CanQuery = false` so its own body does not block the vision ray. |
+
+## Sword
+
+The sword is not part of the character. `ReplicatedStorage.SwordTemplates` holds `Tool`s. The server clones the first tool into the player's backpack and equips it, which welds `Handle` to `RightHand`. Dropping is off. There is no inventory.
+
+Bonk requires that tool to be equipped. The server measures range from the equipped `Handle` to the dog's `Mouth`. Per-sword numbers are attributes on the tool:
+
+| Attribute | Type | Fallback |
+| --- | --- | --- |
+| `Range` | number | `Config.Bonk.Range` (5) |
+| `Cooldown` | number | `Config.Bonk.CooldownSeconds` (8) |
+
+The arc (100°) still uses the character's facing. A later sword replaces the template; gameplay does not special-case the placeholder.
 
 ## Streaming
 
@@ -188,15 +202,14 @@ hit, and a hoard collect. Read the live budget on the client with
 
 ## What is live
 
-So a sync tonight is playable, and so nothing here is mistaken for finished:
+The greybox loop is playable in Studio. Art, the real HUD, and music are still someone else's.
 
-| Live now | Not built yet (names above still stand) |
+| Live | Still not in this repo |
 | --- | --- |
-| DevGreybox with the tagged layout | Dog vision, hearing, chase, catch, search, dizzy |
-| Walk / sneak / sprint, stamina, jump height, server speed | Bonk |
-| Dog patrol, den pause, head sweep, stuck teleport, state billboard (`Config.Dev.ShowDogStateBillboard`) | Grab, carry, deliver, per-player egg cooldown |
-| Egg meshes and tier billboards on the 10 pedestals | Hatch timers, dragons, hoard accrual, offline pay |
-| 8 pens, 12 cradles each, locked vs empty labels, hoard pad and expansion post labels | Pen purchase, collect, release, saving |
-| Player attributes at their starting values, `leaderstats.Cash` | DataStores |
-| Client tint hook for `EggCooldown*` (no cooldown is running yet) | Telemetry events |
-| `RequestMoveMode` and `ClientReady` handlers | Handlers for the other remotes. The events are created so the names do not change. |
+| DevGreybox, walk / sneak / sprint, dog patrol | Knight kitten `StarterCharacter` |
+| Dog vision, hearing, chase, search, catch, dizzy, bonk | The real HUD (read the attributes above) |
+| Grab, carry, deliver, per-player egg cooldown | Music sting, tutorial arrow |
+| Hatch timestamps, placeholder dragons, hoard, collect, pen purchase, release for 0 cash | |
+| DataStores with an in-memory fallback when Studio API access is off | |
+| Quality-scaled hatch, bonk, and coin bursts | |
+| Telemetry prints listed in `src/server/Telemetry.luau` | |

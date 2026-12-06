@@ -163,8 +163,10 @@ function MovementService.start()
 		end,
 		limiter = RateLimiter.new(limits.MaxRequests, limits.PerSeconds),
 	}, function(player: Player, ...: any)
-		local mode = ... :: Types.MoveMode
-		ensure(player).requested = mode
+		local requested = ...
+		if requested == "Walk" or requested == "Sneak" or requested == "Sprint" then
+			ensure(player).requested = requested
+		end
 	end)
 
 	Players.PlayerAdded:Connect(function(player: Player)

@@ -20,6 +20,8 @@ export type Kitten = {
 	inHomeGate: boolean,
 	hidden: boolean,
 	inSniffRange: boolean,
+	-- Mouth distance. Awareness still uses `distance` (feet). Omitted in tests.
+	catchDistance: number?,
 	stance: Stance,
 	carrying: boolean,
 	mercy: number,
@@ -58,8 +60,8 @@ export type State = {
 export type Event = {
 	kind: string,
 	targetId: string?,
-	from: DogName?,
-	to: DogName?,
+	from: string?,
+	to: string?,
 }
 
 export type StepInput = {
@@ -177,7 +179,9 @@ local function enter(state: State, name: DogName, events: { Event })
 		state.sniffChecked = false
 		state.sniffFound = nil
 	end
-	table.insert(events, { kind = "State", from = previous, to = name, targetId = state.targetId })
+	local fromName: string = previous
+	local toName: string = name
+	table.insert(events, { kind = "State", from = fromName, to = toName, targetId = state.targetId })
 end
 
 local function kittenById(kittens: { Kitten }, id: string?): Kitten?
@@ -346,7 +350,11 @@ function DogSim.step(state: State, dt: number, input: StepInput, cfg: DogConfig)
 		end
 
 		local chasing = kittenById(input.kittens, state.targetId)
-		if chasing and state.windup <= 0 and chasing.inFrontHalf and chasing.distance <= cfg.CatchRadius then
+		local catchDistance = math.huge
+		if chasing then
+			catchDistance = if chasing.catchDistance ~= nil then chasing.catchDistance else chasing.distance
+		end
+		if chasing and state.windup <= 0 and chasing.inFrontHalf and catchDistance <= cfg.CatchRadius then
 			setTarget(state, chasing.id)
 			enter(state, "Catch", events)
 			table.insert(events, { kind = "Catch", targetId = chasing.id, from = "Chase", to = "Catch" })
@@ -414,7 +422,8 @@ function DogSim.step(state: State, dt: number, input: StepInput, cfg: DogConfig)
 		end
 	end
 
-	if state.name == "Patrol" or state.name == "Return" then
+	-- Return already left this function. Only patrol can still be interrupted.
+	if state.name == "Patrol" then
 		if loudest and not loudest.visible then
 			setTarget(state, loudest.id)
 			state.phase = "freeze"

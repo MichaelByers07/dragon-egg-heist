@@ -126,10 +126,25 @@ function GreyboxService.start()
 	if not Config.Dev.SpawnGreybox then
 		return
 	end
-	-- A real map already registered eggs. Leave it alone.
-	if #CollectionService:GetTagged(Tags.EggSlot) > 0 then
-		print(`{Config.LogPrefix}[Server] EggSlots already in the map; DevGreybox not spawned`)
+	-- A real map (any EggSlot that is not inside DevGreybox) wins. An existing
+	-- greybox is left alone so a second one is not stacked on top. If another
+	-- script destroys DevGreybox later, this service does not rebuild it.
+	if #CollectionService:GetTagged(Tags.DevGreybox) > 0 then
+		print(`{Config.LogPrefix}[Server] DevGreybox already present; not spawning another`)
 		return
+	end
+	for _, inst in CollectionService:GetTagged(Tags.EggSlot) do
+		local insideGreybox = false
+		for _, grey in CollectionService:GetTagged(Tags.DevGreybox) do
+			if inst:IsDescendantOf(grey) then
+				insideGreybox = true
+				break
+			end
+		end
+		if not insideGreybox then
+			print(`{Config.LogPrefix}[Server] Real map has EggSlots; DevGreybox not spawned`)
+			return
+		end
 	end
 
 	local folder = Instance.new("Folder")
@@ -472,7 +487,7 @@ function GreyboxService.start()
 	hintLabel.Font = Enum.Font.GothamBold
 	hintLabel.TextScaled = true
 	hintLabel.TextColor3 = Color3.new(1, 1, 1)
-	hintLabel.Text = "WASD move    C sneak    Shift sprint"
+	hintLabel.Text = "WASD move   C sneak   Shift sprint   E grab   F bonk (sword)   H hide"
 	hintLabel.Parent = hintGui
 
 	-- Parent last so replication sees streaming modes and tags together.

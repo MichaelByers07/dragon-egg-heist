@@ -10,10 +10,11 @@ local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Tags = require(ReplicatedStorage.Shared.Tags)
 local MapQuery = require(script.Parent.Parent.MapQuery)
+local MapReady = require(script.Parent.Parent.MapReady)
 
 local PlayerService = {}
 
-local taken: { [number]: Player } = {}
+local taken: { [number]: Player? } = {}
 
 local function claimPen(player: Player): number
 	local spawns = MapQuery.sortedParts(Tags.PlayerSpawn, Attributes.PenId)
@@ -89,19 +90,25 @@ local function writeDefaults(player: Player, penId: number)
 		player:SetAttribute(Attributes.eggCooldown(slotId), 0)
 	end
 
-	local leaderstats = player:FindFirstChild("leaderstats")
-	if not leaderstats then
+	local foundStats = player:FindFirstChild("leaderstats")
+	local leaderstats: Instance
+	if foundStats == nil then
 		local folder = Instance.new("Folder")
 		folder.Name = "leaderstats"
 		folder.Parent = player
 		leaderstats = folder
+	else
+		leaderstats = foundStats
 	end
-	local cash = leaderstats:FindFirstChild("Cash")
-	if not cash then
+	local foundCash = leaderstats:FindFirstChild("Cash")
+	local cash: Instance
+	if foundCash == nil then
 		local value = Instance.new("IntValue")
 		value.Name = "Cash"
 		value.Parent = leaderstats
 		cash = value
+	else
+		cash = foundCash
 	end
 	if cash:IsA("IntValue") then
 		cash.Value = 0
@@ -129,6 +136,7 @@ local function onPlayer(player: Player)
 end
 
 function PlayerService.start()
+	MapReady.waitFor(Tags.PlayerSpawn)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(releasePen)
 	for _, player in Players:GetPlayers() do

@@ -1,0 +1,22 @@
+--!strict
+-- Shared lookups for a player's character. Server only.
+
+local Character = {}
+
+function Character.root(player: Player): BasePart?
+	local character = player.Character
+	if character == nil then
+		return nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+function Character.flatDistance(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+return table.freeze(Character)

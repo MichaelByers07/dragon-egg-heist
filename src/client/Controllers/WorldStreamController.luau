@@ -21,19 +21,53 @@ function WorldStreamController.start()
 	local player = Players.LocalPlayer
 	local visuals: { [BasePart]: BasePart } = {}
 
+	local function penIsFull(): boolean
+		local slots = player:GetAttribute(Attributes.PenSlotsUnlocked)
+		local penId = player:GetAttribute(Attributes.PenId)
+		if type(slots) ~= "number" or type(penId) ~= "number" then
+			return false
+		end
+		local used = 0
+		for _, cradle in CollectionService:GetTagged(Tags.PenCradle) do
+			if cradle:GetAttribute(Attributes.PenId) == penId and cradle:GetAttribute(Attributes.Occupied) == true then
+				local index = cradle:GetAttribute(Attributes.Index)
+				if type(index) == "number" and index <= slots then
+					used += 1
+				end
+			end
+		end
+		return used >= slots
+	end
+
 	local function tintOne(pedestal: BasePart, visual: BasePart)
 		if visual.Parent == nil then
 			visuals[pedestal] = nil
 			return
 		end
 		local slotId = pedestal:GetAttribute(Attributes.SlotId)
-		if type(slotId) ~= "number" then
-			visual.LocalTransparencyModifier = 0
-			return
+		local cooling = false
+		local readyAt = 0
+		if type(slotId) == "number" then
+			local attribute = player:GetAttribute(Attributes.eggCooldown(slotId))
+			if type(attribute) == "number" then
+				readyAt = attribute
+				cooling = attribute > workspace:GetServerTimeNow()
+			end
 		end
-		local readyAt = player:GetAttribute(Attributes.eggCooldown(slotId))
-		local cooling = type(readyAt) == "number" and readyAt > workspace:GetServerTimeNow()
-		visual.LocalTransparencyModifier = if cooling then 0.55 else 0
+		visual.LocalTransparencyModifier = if cooling then 1 else 0
+		local prompt = pedestal:FindFirstChild("GrabPrompt")
+		if prompt and prompt:IsA("ProximityPrompt") then
+			if cooling then
+				prompt.Enabled = false
+				prompt.ActionText = `Ready in {math.max(1, math.ceil(readyAt - workspace:GetServerTimeNow()))}s`
+			elseif penIsFull() then
+				prompt.Enabled = false
+				prompt.ActionText = "Pen full"
+			else
+				prompt.Enabled = true
+				prompt.ActionText = "Grab"
+			end
+		end
 	end
 
 	local function tintAll()
