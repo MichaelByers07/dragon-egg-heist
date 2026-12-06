@@ -31,7 +31,9 @@ local listeners: { (Player) -> () } = {}
 local busy: { [Player]: boolean } = {}
 local followUp: { [Player]: boolean } = {}
 local followRelease: { [Player]: boolean } = {}
-local released: { [number]: boolean } = {}
+-- UserId -> the session generation that released the lock. See SessionLock.stampRelease.
+local released: { [number]: number? } = {}
+local gens: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 local tokens: { [Player]: string } = {}
 local bonus: { [Player]: number } = {}
 local sessionGen: { [number]: number } = {}
@@ -119,14 +121,23 @@ local function displayOf(player: Player, profile: Profile): number
 	return StudioCash.display(walletOf(player, profile))
 end
 
+local function isReleased(player: Player): boolean
+	return SessionLock.isReleased(released[player.UserId], gens[player])
+end
+
+local function markReleased(player: Player)
+	local userId = player.UserId
+	released[userId] = SessionLock.stampRelease(released[userId], sessionGen[userId], gens[player])
+end
+
 local function markDirty(player: Player)
-	if retrying[player] or released[player.UserId] then
+	if retrying[player] or isReleased(player) then
 		return
 	end
 	retrying[player] = true
 	task.delay(2, function()
 		retrying[player] = nil
-		if profiles[player] and player.Parent ~= nil and not released[player.UserId] then
+		if profiles[player] and player.Parent ~= nil and not isReleased(player) then
 			save(player, false, false)
 		end
 	end)
@@ -342,7 +353,7 @@ end
 function save(player: Player, releaseLock: boolean, ignoreReleased: boolean): boolean
 	if memoryOnly[player] or profiles[player] == nil then
 		if releaseLock then
-			released[player.UserId] = true
+			markReleased(player)
 			profiles[player] = nil
 			memoryOnly[player] = nil
 			tokens[player] = nil
@@ -350,7 +361,7 @@ function save(player: Player, releaseLock: boolean, ignoreReleased: boolean): bo
 		end
 		return false
 	end
-	if released[player.UserId] and not ignoreReleased then
+	if isReleased(player) and not ignoreReleased then
 		return false
 	end
 	if busy[player] then
@@ -364,7 +375,7 @@ function save(player: Player, releaseLock: boolean, ignoreReleased: boolean): bo
 	local wrote = writeProfile(player, releaseLock)
 	busy[player] = nil
 	if releaseLock and wrote then
-		released[player.UserId] = true
+		markReleased(player)
 		profiles[player] = nil
 		memoryOnly[player] = nil
 		tokens[player] = nil
@@ -441,10 +452,15 @@ local function releaseIfHeld(player: Player, profile: Profile, token: string)
 end
 
 local function begin(player: Player)
+	-- One generation per Player object. start() can see a join twice.
+	if gens[player] ~= nil then
+		return
+	end
 	joinedAt[player] = os.clock()
 	local userId = player.UserId
 	local gen = (sessionGen[userId] or 0) + 1
 	sessionGen[userId] = gen
+	gens[player] = gen
 	local token = SessionLock.makeToken(jobId(), userId, gen)
 	task.spawn(function()
 		local profile, inMemory = load(player, token)
@@ -455,7 +471,6 @@ local function begin(player: Player)
 			end
 			return
 		end
-		released[userId] = nil
 		profiles[player] = profile
 		tokens[player] = token
 		memoryOnly[player] = inMemory
@@ -547,7 +562,7 @@ function ProfileService.start()
 		while true do
 			task.wait(Config.Data.AutosaveSeconds)
 			for player in profiles do
-				if player.Parent ~= nil and not released[player.UserId] then
+				if player.Parent ~= nil and not isReleased(player) then
 					save(player, false, false)
 				end
 			end

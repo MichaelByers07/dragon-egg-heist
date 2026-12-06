@@ -157,12 +157,18 @@ local Config = {
 		-- Only clamp horizontal velocity this far above the allowed speed, so a
 		-- normal jump arc is left alone and a speed hack is not.
 		VelocityClampSlack = 12,
-		-- Position samples. A frame that moves farther than speed * dt plus
-		-- slack, horizontally or vertically, snaps back to the last good spot.
-		PositionSlack = 4,
 		MaxVerticalSpeed = 60,
-		VerticalSlack = 4,
-		MaxStepDt = 0.2,
+		-- Position samples spend a distance budget (MovementStep). It refills at
+		-- speed * SpeedTolerance + RateSlack studs/s and holds at most
+		-- BurstSeconds of that plus BurstSlack, so a lag catch-up passes and a
+		-- sustained fast path snaps back to the last accepted spot.
+		SpeedTolerance = 1.1,
+		RateSlack = 2,
+		BurstSeconds = 0.5,
+		BurstSlack = 4,
+		-- How long the server keeps the root after a snap-back before the
+		-- client gets network ownership again.
+		SnapOwnSeconds = 0.25,
 	}),
 
 	Bonk = table.freeze({

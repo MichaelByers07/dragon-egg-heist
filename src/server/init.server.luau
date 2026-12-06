@@ -10,6 +10,7 @@
 -- https://create.roblox.com/docs/workspace/streaming
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -42,6 +43,14 @@ DogService.start()
 SwordService.start()
 BonkService.start()
 HandshakeService.start()
+
+-- One Heartbeat in a fixed order: movement validation first, so delivery and
+-- hoard checks read this frame's accepted position (MovementService.position).
+RunService.Heartbeat:Connect(function(dt: number)
+	MovementService.step(dt)
+	EggService.step()
+	PenService.step(dt)
+end)
 
 print(
 	`{Config.LogPrefix}[Server] Bootstrap complete ({Config.GameName} v{Config.Version}, design cap {Config.Server.MaxPlayers} players)`

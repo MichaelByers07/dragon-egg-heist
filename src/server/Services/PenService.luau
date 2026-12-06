@@ -6,7 +6,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -23,9 +22,13 @@ local RateLimiter = require(script.Parent.Parent.RateLimiter)
 local RemoteGuard = require(script.Parent.Parent.RemoteGuard)
 local RenderPrep = require(script.Parent.Parent.RenderPrep)
 local Telemetry = require(script.Parent.Parent.Telemetry)
+local MovementService = require(script.Parent.MovementService)
 local ProfileService = require(script.Parent.ProfileService)
 
 local PenService = {}
+
+local started = false
+local labelTick = 0
 
 type Dragon = {
 	slot: number,
@@ -77,11 +80,11 @@ local function ownPart(player: Player, tag: string): BasePart?
 end
 
 local function closeTo(player: Player, part: BasePart, maxDistance: number): boolean
-	local root = Character.root(player)
-	if not root then
+	local position = MovementService.position(player)
+	if not position then
 		return false
 	end
-	local delta = root.Position - part.Position
+	local delta = position - part.Position
 	local flat = Vector3.new(delta.X, 0, delta.Z).Magnitude
 	return flat <= maxDistance and math.abs(delta.Y) <= 14
 end
@@ -254,8 +257,8 @@ onRelease = function(player: Player, cradle: BasePart)
 	if not dragon or workspace:GetServerTimeNow() < dragon.hatchAt then
 		return
 	end
-	local root = Character.root(player)
-	if not root or Character.flatDistance(root.Position, cradle.Position) > 12 then
+	local position = MovementService.position(player)
+	if not position or Character.flatDistance(position, cradle.Position) > 12 then
 		return
 	end
 	local pending = confirm[player]
@@ -654,38 +657,39 @@ function PenService.start()
 		end
 	end)
 
-	local labelTick = 0
-	RunService.Heartbeat:Connect(function(dt: number)
-		labelTick += dt
-		local refresh = labelTick >= 0.25
-		if refresh then
-			labelTick = 0
-		end
-		for _, player in Players:GetPlayers() do
-			if ProfileService.isLoaded(player) then
-				accrue(player, dt)
-				local pad = ownPart(player, Tags.HoardPad)
-				local profile = ProfileService.get(player)
-				if
-					pad
-					and profile
-					and profile.hoardAmount > 0
-					and closeTo(player, pad, Config.Hoard.CollectDistance)
-				then
-					dwell[player] = (dwell[player] or 0) + dt
-					if (dwell[player] or 0) >= Config.Hoard.CollectSeconds then
-						dwell[player] = 0
-						collect(player)
-					end
-				else
+	started = true
+end
+
+-- Hoard accrual, dwell collect, and labels. init.server.luau runs it on
+-- Heartbeat after MovementService.step, so closeTo reads this frame's sample.
+function PenService.step(dt: number)
+	if not started then
+		return
+	end
+	labelTick += dt
+	local refresh = labelTick >= 0.25
+	if refresh then
+		labelTick = 0
+	end
+	for _, player in Players:GetPlayers() do
+		if ProfileService.isLoaded(player) then
+			accrue(player, dt)
+			local pad = ownPart(player, Tags.HoardPad)
+			local profile = ProfileService.get(player)
+			if pad and profile and profile.hoardAmount > 0 and closeTo(player, pad, Config.Hoard.CollectDistance) then
+				dwell[player] = (dwell[player] or 0) + dt
+				if (dwell[player] or 0) >= Config.Hoard.CollectSeconds then
 					dwell[player] = 0
+					collect(player)
 				end
-				if refresh then
-					syncPlayer(player)
-				end
+			else
+				dwell[player] = 0
+			end
+			if refresh then
+				syncPlayer(player)
 			end
 		end
-	end)
+	end
 end
 
 return table.freeze(PenService)

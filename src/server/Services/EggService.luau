@@ -6,7 +6,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -20,6 +19,7 @@ local Character = require(script.Parent.Parent.Character)
 local MapQuery = require(script.Parent.Parent.MapQuery)
 local RenderPrep = require(script.Parent.Parent.RenderPrep)
 local Telemetry = require(script.Parent.Parent.Telemetry)
+local MovementService = require(script.Parent.MovementService)
 local PenService = require(script.Parent.PenService)
 local ProfileService = require(script.Parent.ProfileService)
 
@@ -111,8 +111,8 @@ local function attachVisual(player: Player, tierName: Types.TierName): BasePart?
 	return egg
 end
 
-local function insideGate(root: BasePart, gate: BasePart): boolean
-	local localPos = gate.CFrame:PointToObjectSpace(root.Position)
+local function insideGate(position: Vector3, gate: BasePart): boolean
+	local localPos = gate.CFrame:PointToObjectSpace(position)
 	local half = gate.Size * 0.5 + Vector3.new(1, 2, 1)
 	return math.abs(localPos.X) <= half.X and math.abs(localPos.Y) <= half.Y and math.abs(localPos.Z) <= half.Z
 end
@@ -175,12 +175,12 @@ local function tryGrab(player: Player, pedestal: BasePart)
 	if not PenService.hasRoom(player) then
 		return
 	end
-	local root = Character.root(player)
-	if not root then
+	local position = MovementService.position(player)
+	if not position then
 		return
 	end
 	local tier = Config.Tiers[tierName]
-	local distance = Character.flatDistance(root.Position, pedestal.Position)
+	local distance = Character.flatDistance(position, pedestal.Position)
 	if distance > tier.GrabDistance + Config.Nest.GrabDistanceSlack then
 		return
 	end
@@ -202,9 +202,9 @@ local function tryDeliver(player: Player)
 	if not held or player:GetAttribute(Attributes.IsHidden) == true then
 		return
 	end
-	local root = Character.root(player)
+	local position = MovementService.position(player)
 	local gate = ownGate(player)
-	if not root or not gate or not insideGate(root, gate) then
+	if not position or not gate or not insideGate(position, gate) then
 		return
 	end
 	local tierName: Types.TierName
@@ -296,6 +296,13 @@ local function dress(pedestal: BasePart)
 	end)
 end
 
+-- Delivery check. init.server.luau runs it on Heartbeat after MovementService.step.
+function EggService.step()
+	for _, player in Players:GetPlayers() do
+		tryDeliver(player)
+	end
+end
+
 function EggService.start()
 	local function onEgg(inst: Instance)
 		if inst:IsA("BasePart") then
@@ -307,12 +314,6 @@ function EggService.start()
 	for _, inst in CollectionService:GetTagged(Tags.EggSlot) do
 		onEgg(inst)
 	end
-
-	RunService.Heartbeat:Connect(function()
-		for _, player in Players:GetPlayers() do
-			tryDeliver(player)
-		end
-	end)
 
 	local function drop(player: Player)
 		if carrying[player] then

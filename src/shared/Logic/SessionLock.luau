@@ -52,4 +52,22 @@ function SessionLock.writeAllowed(old: any, token: string): boolean
 	return old.sessionToken == token
 end
 
+-- The released map is keyed by UserId and holds the generation that released.
+-- A release from an older generation (a slow unlock that finishes after the
+-- player rejoined) leaves the stamp alone, so it cannot stop the newer
+-- session's saves or block its own unlock later.
+function SessionLock.stampRelease(releasedGen: number?, currentGen: number?, releasingGen: number?): number?
+	if releasingGen == nil or releasingGen ~= currentGen then
+		return releasedGen
+	end
+	if releasedGen ~= nil and releasedGen > releasingGen then
+		return releasedGen
+	end
+	return releasingGen
+end
+
+function SessionLock.isReleased(releasedGen: number?, gen: number?): boolean
+	return releasedGen ~= nil and gen ~= nil and releasedGen >= gen
+end
+
 return table.freeze(SessionLock)
