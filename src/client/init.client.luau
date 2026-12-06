@@ -10,4 +10,6 @@ local HandshakeController = require(script.Controllers.HandshakeController)
 
 HandshakeController.start()
 
+require(script.UI).start()
+
 print(`{Config.LogPrefix}[Client] Bootstrap complete ({Config.GameName} v{Config.Version})`)
