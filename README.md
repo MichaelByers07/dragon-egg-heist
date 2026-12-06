@@ -5,12 +5,30 @@ who sneaks into a dragon's nest past a giant guard dog, steals eggs, carries the
 base pen, hatches baby dragons that earn cash, and spends that cash on upgrades.
 
 This repository is the game's source code, managed with [Rojo](https://rojo.space/docs/v7/).
-Right now it is only a **scaffold**: folder layout, bootstrap scripts, a remote-event helper and a
-security pattern. There is no gameplay code yet. Planned features: custom knight kitten
-StarterCharacter, guard dog AI, egg pickup/carry/deposit, hatching and cash pen, upgrades, HUD,
-and DataStore saving.
+The playable greybox (movement, a patrolling dog, tiered eggs, and the pens) is in progress
+on top of the Rojo scaffold. The interface the UI and the map build against is
+[docs/CONTRACTS.md](docs/CONTRACTS.md). The knight kitten `StarterCharacter` is still not in
+the repo: you spawn as your normal avatar, and the server sets walk, sneak, and sprint speed.
+
+**Server size.** The design cap is 8 players (`Config.Server.MaxPlayers` in `src/shared/Config.luau`).
+Set **Players.MaxPlayers** to 8 yourself in Studio **Game Settings**. This repo does not change it.
+
+**Streaming.** `Workspace.StreamingEnabled` is on. Client scripts wait for tagged parts
+instead of assuming the map is already there. See CONTRACTS for which models are `Atomic`
+or `Persistent`.
 
 ---
+
+## Try the greybox in Studio
+
+1. Sync with Rojo (steps below) and press **Play**.
+2. You appear in a pen. The leaderboard shows **Cash 0**. A hint near the nest entrance says the controls.
+3. **WASD** walks, **C** toggles sneak, **Left Shift** sprints (stamina runs out after about 4 seconds). On a phone, **Sneak** and **Sprint** buttons sit above the thumbstick and the jump button. Jump is the normal jump button / spacebar.
+4. Walk toward the sandy nest (through the cyan gate). Ten eggs sit on pedestals with tier labels (`Common · Pebble Egg`, and so on). Rarer eggs are deeper in.
+5. A big tan dog walks a loop of waypoints, pauses, and looks around. Its billboard says **Patrol** while `Config.Dev.ShowDogStateBillboard` is true.
+6. Each pen has 12 cradles. The front four say **Empty**. The other eight say **Locked**. There is a gold **Hoard** pad and a blue **Expand** post. They do not spend cash yet.
+
+Grabbing, hatching, the chase, and saving are still being added. The checklist in the pull request is the current cut.
 
 ## What is Rojo, in one paragraph
 
@@ -215,16 +233,19 @@ In the Studio **Explorer** you should see:
 - `StarterPlayer > StarterPlayerScripts > Client` (a LocalScript) with `Controllers`
 
 Open **View > Output** ([Output window](https://create.roblox.com/docs/studio/output)) and press
-**Play**. You should see:
+**Play**. You should see the greybox lines plus:
 
 ```
-[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.1.0)
-[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.1.0)
+[DragonEggHeist][Server] DevGreybox ready: ...
+[DragonEggHeist][Server] Dog patrolling 6 waypoints, route ... studs
+[DragonEggHeist][Server] Bootstrap complete (Dragon Egg Heist v0.2.0, design cap 8 players)
+[DragonEggHeist][Client] Bootstrap complete (Dragon Egg Heist v0.2.0)
 [DragonEggHeist][Server] ClientReady received from <YourName>
 ```
 
-While playing, `ReplicatedStorage > Remotes` now contains a `ClientReady` RemoteEvent, and you
-spawn as your normal Roblox avatar (there's no StarterCharacter yet).
+While playing, `ReplicatedStorage > Remotes` contains the events listed in
+[docs/CONTRACTS.md](docs/CONTRACTS.md). `Workspace` contains a `DevGreybox` folder.
+You spawn as your normal Roblox avatar (there's no StarterCharacter yet).
 
 ### 6. Build a place file (no Studio needed)
 
@@ -364,7 +385,9 @@ See the [Wally README](https://github.com/UpliftGames/wally) for details.
   [project format](https://rojo.space/docs/v7/project-format/) ·
   [sync details](https://rojo.space/docs/v7/sync-details/) ·
   [existing games](https://rojo.space/docs/v7/getting-started/existing-game/)
+- Gameplay contract (UI + map): [docs/CONTRACTS.md](docs/CONTRACTS.md)
 - Roblox Creator Docs: [data model](https://create.roblox.com/docs/projects/data-model) ·
+  [instance streaming](https://create.roblox.com/docs/workspace/streaming) ·
   [remote events](https://create.roblox.com/docs/scripting/events/remote) ·
   [security tactics](https://create.roblox.com/docs/scripting/security/security-tactics) ·
   [Luau type checking](https://create.roblox.com/docs/luau/type-checking) ·

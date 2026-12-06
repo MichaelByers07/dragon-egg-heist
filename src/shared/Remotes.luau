@@ -1,14 +1,39 @@
 --!strict
--- Single source of truth for RemoteEvent names. The server creates every event listed here
--- inside ReplicatedStorage.Remotes; clients only ever wait for them.
+-- Single source of truth for RemoteEvent names. The server creates every event
+-- listed here inside ReplicatedStorage.Remotes; clients only ever wait for them.
+-- Direction and payloads are documented in docs/CONTRACTS.md. Each event is used
+-- in one direction only.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-export type RemoteName = "ClientReady"
+export type RemoteName =
+	"ClientReady"
+	| "RequestMoveMode"
+	| "RequestBonk"
+	| "RequestBuyPenSlot"
+	| "RequestCollectHoard"
+	| "EggGrabbed"
+	| "EggDelivered"
+	| "Caught"
+	| "DragonHatched"
+	| "PenSlotBought"
+	| "HoardCollected"
+	| "DragonReleased"
 
 local NAMES: { RemoteName } = {
 	"ClientReady",
+	"RequestMoveMode",
+	"RequestBonk",
+	"RequestBuyPenSlot",
+	"RequestCollectHoard",
+	"EggGrabbed",
+	"EggDelivered",
+	"Caught",
+	"DragonHatched",
+	"PenSlotBought",
+	"HoardCollected",
+	"DragonReleased",
 }
 table.freeze(NAMES)
 

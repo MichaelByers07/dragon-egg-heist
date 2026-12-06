@@ -1,0 +1,202 @@
+# Contracts
+
+Branch: `cursor/core-loop-4685`
+
+Stable interface for the UI builder and the map builder. Renames are breaking.
+Additions are fine. The server is the only writer of player and cradle state.
+
+Implementation status on this branch is called out in [What is live](#what-is-live).
+The names below are the contract either way.
+
+## Player attributes
+
+Written only by the server, on the `Player` instance. Read them with
+`player:GetAttribute`. Numbers that are timestamps use
+[`Workspace:GetServerTimeNow`](https://create.roblox.com/docs/reference/engine/classes/Workspace#GetServerTimeNow)
+(unix seconds, synced to the client).
+
+| Attribute | Type | Values |
+| --- | --- | --- |
+| `Cash` | number | Banked cash. Also mirrored to `leaderstats.Cash` (IntValue). |
+| `CarriedEggTier` | string | `""` when empty-handed, otherwise `Common`, `Uncommon`, `Rare`, or `Epic`. |
+| `Stamina` | number | Current stamina, 0 to `StaminaMax`. |
+| `StaminaMax` | number | Always the config max (100). |
+| `MoveMode` | string | Effective mode: `Walk`, `Sneak`, or `Sprint`. |
+| `IsHidden` | boolean | True while tucked in a hide spot. |
+| `PenLevel` | number | 0 at the start, 8 when the pen is fully expanded. |
+| `PenSlotsUnlocked` | number | Cradles the player may fill. Starts at 4, max 12. |
+| `NextPenCost` | number | Cash to buy the next level. `0` when already maxed. |
+| `HoardAmount` | number | Uncollected hoard, integer. |
+| `HoardCap` | number | `max(200, cashPerSecond * 1200)`. |
+| `DogAlert` | string | This player's read of the dog: `Patrol`, `Suspicious`, `Chase`, `Search`, `Return`, `Catch`, or `Dizzy`. |
+| `PenId` | number | Which personal pen this player owns (1–8). |
+| `DogAwareness` | number | This player's awareness, 0–100. |
+| `IsStunned` | boolean | True during the post-catch dizzy. |
+| `EggCooldown1` … `EggCooldown10` | number | Server time when that nest slot is stealable again. `0` means ready. The number is the slot's `SlotId`. |
+
+`leaderstats.Cash` is a convenience for the default player list. The attribute is the source of truth.
+
+## Cradle attributes
+
+On each part tagged `PenCradle`. The map sets `Index` and `PenId`. The server sets the rest.
+
+| Attribute | Who writes it | Type | Values |
+| --- | --- | --- | --- |
+| `Index` | Map | number | `1`–`12`. Order in that pen. 1 is the first slot. |
+| `PenId` | Map | number | `1`–`8`. Which personal pen this cradle belongs to. |
+| `Tier` | Server | string | `""` if empty, otherwise the tier name. |
+| `HatchEndsAt` | Server | number | `GetServerTimeNow` timestamp when the egg becomes a dragon. `0` if it is not counting down. |
+| `Occupied` | Server | boolean | True when an egg or a hatched dragon is in the cradle. |
+| `Locked` | Server | boolean | True when this cradle is past the owner's unlocked slots. |
+
+How to tell the states apart:
+
+- Locked: `Locked == true` (and `Occupied == false`).
+- Empty and open: `Occupied == false` and `Locked == false`.
+- Hatching: `Occupied == true` and `HatchEndsAt > Workspace:GetServerTimeNow()`.
+- Hatched dragon: `Occupied == true` and `HatchEndsAt == 0` and `Tier ~= ""`.
+
+Remaining hatch time on the client is `HatchEndsAt - workspace:GetServerTimeNow()`.
+
+## Remotes
+
+All are `RemoteEvent`s created by the server in `ReplicatedStorage.Remotes`.
+Names live in `src/shared/Remotes.luau`. Do not declare them in the Rojo project.
+Every client-to-server handler goes through `RemoteGuard` (rate limit + argument check).
+
+Grabbing an egg, hiding, and releasing a dragon are **not** remotes. The server
+owns those `ProximityPrompt`s. See [Prompts](#prompts).
+
+### Client to server
+
+| Name | Payload | Rate limit | Rules the server enforces |
+| --- | --- | --- | --- |
+| `ClientReady` | none | 2 per 10 s | Bootstrap ping. |
+| `RequestMoveMode` | `mode: string` = `Walk` \| `Sneak` \| `Sprint` | 12 per 1 s | Sprint is ignored while carrying, hidden, stunned, or below 20 stamina (unless a sprint is already in progress). Speed is applied on the server. |
+| `RequestBonk` | none | 4 per 1 s | Not while carrying, hidden, or stunned. Personal cooldown 8 s. Range 5 studs, 100° arc in front of the character. |
+| `RequestBuyPenSlot` | none | 2 per 2 s | Player must be within 12 studs of **their** `ExpansionPost`. Cash must cover `NextPenCost`. Level max 8. |
+| `RequestCollectHoard` | none | 4 per 1 s | Player must be within 10 studs of **their** `HoardPad`. Walking onto the pad collects without this remote; the remote is the same action. |
+
+### Server to client
+
+Fired only to the player it concerns. No client should fire these.
+
+| Name | Payload |
+| --- | --- |
+| `EggGrabbed` | `slotId: number`, `tier: string` |
+| `EggDelivered` | `slotId: number`, `tier: string`, `cradleIndex: number`, `hatchEndsAt: number` |
+| `Caught` | `tier: string` (`""` if empty-handed), `stunSeconds: number` |
+| `DragonHatched` | `cradleIndex: number`, `tier: string` |
+| `PenSlotBought` | `penLevel: number`, `slots: number`, `cost: number`, `cash: number` |
+| `HoardCollected` | `amount: number`, `cash: number` |
+| `DragonReleased` | `cradleIndex: number`, `tier: string` |
+
+## Map tags
+
+Find every gameplay part with `CollectionService`, never with a fixed
+`Workspace` path. The greybox is discovered the same way. The greybox root is
+a **Folder** named `DevGreybox`, tagged `DevGreybox`, so it can be deleted in
+one piece.
+
+`PenId` is required on every pen-specific part so eight personal pens can share
+one server. `SlotId` on an egg is required so cooldowns survive a rejoin.
+
+| Tag | What it is | Required attributes | Anchored | CanCollide | CanQuery | CanTouch | Transparency |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `PlayerSpawn` | Where that pen's kitten is placed. Not a `SpawnLocation`. | `PenId` (1–8) | yes | false | false | false | 1 |
+| `NestEntrance` | Shared pad. Caught kittens are tossed here. | — | yes | true | true | true | 0 |
+| `HomeGate` | Non-solid trigger volume in the pen fence gap. Entering ends a chase and delivers a carried egg. | `PenId` | yes | **false** | false | true | 1 on the real map. The greybox uses 0.65 so the volume is visible. |
+| `PenCradle` | One cradle. 12 per pen, including locked ones. | `Index` (1–12), `PenId` | yes | true | true | false | 0 |
+| `HoardPad` | Walk-on collect pad for that pen. | `PenId` | yes | true | true | true | 0 |
+| `ExpansionPost` | Where that player buys the next pen level. | `PenId` | yes | true | true | false | 0 |
+| `EggSlot` | Nest pedestal. 10 of them. The egg mesh is **not** part of the map; the server creates a child part named `EggVisual`. | `Tier` = `Common` \| `Uncommon` \| `Rare` \| `Epic`, `SlotId` (1–10, unique) | yes | true | true | false | 0 |
+| `DogWaypoint` | One point of the patrol. The dog walks to the **bottom** of the part (its feet). | `Order` (1–6, unique). Optional `IsDen` (boolean). If no waypoint sets `IsDen`, the one closest to `DogDen` gets the 5 s pause. | yes | false | **false** | false | 1 |
+| `DogDen` | Leash center. Invisible marker. | — | yes | false | false | false | 1 |
+| `DogSpawn` | Where the server places the dog model. Invisible marker. | — | yes | false | false | false | 1 |
+| `HideSpot` | Bush or barrel. Must contain an `Attachment` named `Exit` (local offset where a flushed kitten is placed). | — | yes | false (the player walks up to it; the prompt does the hiding) | **true** (blocks vision raycasts) | false | 0 |
+| `DogSightBlocker` | Wall that blocks the dog's line of sight. Raycasts include these. | — | yes | true | **true** | false | 0 |
+
+Counts the greybox builds, and the real map should match: 10 `EggSlot`, 6 `DogWaypoint`, 8 pens × (1 `PlayerSpawn`, 1 `HomeGate`, 12 `PenCradle`, 1 `HoardPad`, 1 `ExpansionPost`).
+
+Tier counts on the 10 slots: Common 5, Uncommon 3, Rare 1, Epic 1.
+
+### Prompts
+
+The map does **not** add `ProximityPrompt`s. The server creates them when that
+action is live, as a child of the tagged part:
+
+| Prompt name | Parent | Hold | Distance | Action |
+| --- | --- | --- | --- | --- |
+| `StealPrompt` | `EggSlot` | 0.5 s | 8 studs (Common, Uncommon) or 12 (Rare, Epic). Server checks the same distance, plus 1 stud of slack. | Grab. |
+| `HidePrompt` | `HideSpot` | 0 (tap toggles) | default | Hide or leave. Leaving is always allowed. |
+| `ReleasePrompt` | occupied `PenCradle` | 1.5 s, then a second tap to confirm | on the cradle | Release a hatched dragon for 0 cash. |
+| `BuyPrompt` | `ExpansionPost` | 0 | on the post | Client fires `RequestBuyPenSlot`. |
+
+`RequiresLineOfSight` is false on these so a pedestal or a bush does not hide its own prompt.
+
+### Dog model (server-spawned, not a map part)
+
+The map does not contain the dog mesh. The server builds a model named
+`GuardDog`, tagged `GuardDog`, parented under `DevGreybox` when the greybox
+exists.
+
+| Piece | Name | Notes |
+| --- | --- | --- |
+| Model streaming | `Persistent` | Clients always have the dog, including from their pen. |
+| Primary part | `Body` | |
+| Vision origin | `Attachment` named `Eyes` on `Head` | Raycast starts here. |
+| Catch origin | `Attachment` named `Mouth` on `Snout` | Catch radius is measured from here, not from the model's center. |
+| Parts | all | `CanCollide = false` so the dog does not push kittens. `CanQuery = false` so its own body does not block the vision ray. |
+
+## Streaming
+
+`Workspace.StreamingEnabled` is true (set in `default.project.json`).
+
+Client code must not assume a tagged part exists on the first frame. Use
+`CollectionService:GetTagged` for what is already present, then
+`GetInstanceAddedSignal` / `GetInstanceRemovedSignal`, and `WaitForChild` for
+children such as `EggVisual`.
+
+| Model | `ModelStreamingMode` | Why |
+| --- | --- | --- |
+| `GreyboxShell` (inside the `DevGreybox` folder) | `Persistent` | Ground, sight blockers, hide spots, waypoints, and the nest entrance. The floor must not stream out from under a character. Primary part is `Ground`. |
+| `Egg_1` … `Egg_10` | `Atomic` | Pedestal, `EggVisual`, glow, and tier billboard arrive together. Primary part is the `EggSlot` pedestal. |
+| `Pen_1` … `Pen_8` | `Atomic` | That pen's floor, cradles, gate, hoard pad, post, and spawn arrive together. Primary part is `Floor`. `PenId` is also on the model. |
+| `GuardDog` | `Persistent` | The patrol has to stay visible from every pen. |
+
+The real map should follow the same split: static collision and sight
+blockers that the player can be standing on should be `Persistent` (or a
+small `Atomic` chunk with a primary part). Anything the client must see as
+one object (an egg and its tag, a pen and its cradles) should be `Atomic`.
+The dog, if the map later supplies a rig instead of the placeholder, stays
+`Persistent`.
+
+`MeshPart.RenderFidelity` must be `Automatic` so low graphics settings can
+simplify meshes. The greybox is made of `Part`s, not meshes. Server code
+still sets `Automatic` on any `MeshPart` it creates.
+
+## VFX quality
+
+Particle counts are `Config.Vfx.Rates`, index 1 (lowest) through 10, matching
+`Enum.SavedQualitySetting` values. `Automatic` (value 0) uses
+`Config.Vfx.AutomaticFallback` (5).
+
+Each entry is `{ hatch, bonk, coins }` — particles for a hatch pop, a bonk
+hit, and a hoard collect. Read the live budget on the client with
+`Controllers/VfxBudget.rates()`, which uses
+`UserSettings().GameSettings.SavedQualityLevel`.
+
+## What is live
+
+So a sync tonight is playable, and so nothing here is mistaken for finished:
+
+| Live now | Not built yet (names above still stand) |
+| --- | --- |
+| DevGreybox with the tagged layout | Dog vision, hearing, chase, catch, search, dizzy |
+| Walk / sneak / sprint, stamina, jump height, server speed | Bonk |
+| Dog patrol, den pause, head sweep, stuck teleport, state billboard (`Config.Dev.ShowDogStateBillboard`) | Grab, carry, deliver, per-player egg cooldown |
+| Egg meshes and tier billboards on the 10 pedestals | Hatch timers, dragons, hoard accrual, offline pay |
+| 8 pens, 12 cradles each, locked vs empty labels, hoard pad and expansion post labels | Pen purchase, collect, release, saving |
+| Player attributes at their starting values, `leaderstats.Cash` | DataStores |
+| Client tint hook for `EggCooldown*` (no cooldown is running yet) | Telemetry events |
+| `RequestMoveMode` and `ClientReady` handlers | Handlers for the other remotes. The events are created so the names do not change. |
