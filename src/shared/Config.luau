@@ -13,6 +13,13 @@ local Config = {
 		MaxPlayers = 8,
 	}),
 
+	-- Studio Play only. Live servers never read these. There is no remote for them.
+	Debug = table.freeze({
+		-- On join in Studio, cash is raised to this if it is lower. 0 turns it off.
+		-- Enough to buy the first pen slot (600) without waiting on hoard income.
+		StudioCash = 5000,
+	}),
+
 	Dev = table.freeze({
 		-- Skip greybox generation when a real map already provides EggSlot tags,
 		-- or set this false once the map builder's place is in the datamodel.
@@ -265,6 +272,9 @@ local Config = {
 
 	Data = table.freeze({
 		StoreName = "DragonEggHeist_v1",
+		-- Studio Play writes here, including the debug cash grant. Live servers
+		-- keep using StoreName, so a Studio session cannot touch a live save.
+		StudioStoreName = "DragonEggHeist_v1_studio",
 		SchemaVersion = 1,
 		AutosaveSeconds = 60,
 		LockTimeoutSeconds = 300,

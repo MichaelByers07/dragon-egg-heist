@@ -67,6 +67,9 @@ Every client-to-server handler goes through `RemoteGuard` (rate limit + argument
 Grabbing an egg, hiding, and releasing a dragon are **not** remotes. The server
 owns those `ProximityPrompt`s. See [Prompts](#prompts).
 
+There is no debug-cash remote. Studio cash is granted on the server. A client
+cannot ask for it.
+
 ### Client to server
 
 | Name | Payload | Rate limit | Rules the server enforces |
@@ -200,6 +203,19 @@ hit, and a hoard collect. Read the live budget on the client with
 `Controllers/VfxBudget.rates()`, which uses
 `UserSettings().GameSettings.SavedQualityLevel`.
 
+## Studio debug
+
+Both of these run only when `RunService:IsStudio()` is true. A published server
+ignores them.
+
+| Config | Value | Behavior |
+| --- | --- | --- |
+| `Config.Debug.StudioCash` | `5000` | On join, if cash is lower, the server raises it to this. `0` disables the grant. |
+| `Config.Data.StudioStoreName` | `DragonEggHeist_v1_studio` | Studio sessions with API access read and write this DataStore. Live servers use `Config.Data.StoreName` (`DragonEggHeist_v1`). |
+
+The grant is applied after load and before attributes are published, including
+when Studio is in memory-only mode. It is not a `RemoteEvent`.
+
 ## What is live
 
 The greybox loop is playable in Studio. Art, the real HUD, and music are still someone else's.
@@ -210,6 +226,6 @@ The greybox loop is playable in Studio. Art, the real HUD, and music are still s
 | Dog vision, hearing, chase, search, catch, dizzy, bonk | The real HUD (read the attributes above) |
 | Grab, carry, deliver, per-player egg cooldown | Music sting, tutorial arrow |
 | Hatch timestamps, placeholder dragons, hoard, collect, pen purchase, release for 0 cash | |
-| DataStores with an in-memory fallback when Studio API access is off | |
+| DataStores with an in-memory fallback when Studio API access is off. Studio uses `DragonEggHeist_v1_studio` and tops cash up to 5000 | |
 | Quality-scaled hatch, bonk, and coin bursts | |
 | Telemetry prints listed in `src/server/Telemetry.luau` | |

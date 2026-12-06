@@ -22,13 +22,13 @@ or `Persistent`.
 ## Try the greybox in Studio
 
 1. Sync with Rojo (steps below) and press **Play**.
-2. You appear in a pen, facing the nest. The leaderboard shows **Cash 0**. A hint near the nest entrance lists the controls.
+2. You appear in a pen, facing the nest. In Studio the leaderboard shows **Cash 5000** (`Config.Debug.StudioCash`). A published server starts at 0. A hint near the nest entrance lists the controls.
 3. **WASD** walks, **C** toggles sneak, **Left Shift** holds sprint (stamina runs out after about 4 seconds). On a phone, **Sneak**, **Sprint**, and **Bonk** buttons sit above the thumbstick. Jump is the normal jump button / spacebar. A wooden sword is already in your hand. It is a normal Tool, not part of the avatar.
 4. Walk through the cyan **gate** into the sandy nest. Ten eggs have tier labels (`Common · Pebble Egg`, and so on). Rarer eggs are deeper in. Hold **E** on a pedestal to grab. The egg rides in front of you, and you cannot sprint while carrying it.
 5. The tan dog patrols, then investigates noise and vision. Sneak. **H** tucks you into a bush when the dog is not looking. **F** bonks with the equipped sword (8 second cooldown, no bonk while carrying). Getting caught tosses you onto the nest entrance pad and returns the egg.
 6. Carry the egg back through **your** cyan gate. It lands in the first open cradle. The first egg you ever deliver hatches in 5 seconds. Later eggs use the tier time (20s common, 60s uncommon, 180s rare, 360s epic). The cradle label counts down, then a small dragon appears.
-7. Stand on the gold **Hoard** pad (or use its prompt) to bank the cash into the leaderboard. The blue **Expand** post buys the next cradle. The first one costs 600, and a common dragon makes 1 cash per second, so that purchase is a long sit.
-8. Saving: with **Game Settings → Security → Enable Studio Access to API Services** on, leave and rejoin and the dragons and cash should still be there. With it off, the server warns once and keeps the session in memory only.
+7. Stand on the gold **Hoard** pad (or use its prompt) to bank the cash into the leaderboard. The blue **Expand** post buys the next cradle. The first one costs 600. In Studio you already have 5000, so buy it and the next cradle unlocks (`Locked` becomes false). A published server starts at 0, and a common dragon makes 1 cash per second.
+8. Saving: with **Game Settings → Security → Enable Studio Access to API Services** on, leave and rejoin and the dragons and cash should still be there. Studio writes `DragonEggHeist_v1_studio`, not the live store `DragonEggHeist_v1`. With API access off, the server warns once and keeps the session in memory only. The 5000 still appears, because the grant does not need the DataStore.
 
 The pull request lists the cuts against the design (greybox distances, placeholder art, no HUD).
 

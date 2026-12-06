@@ -8,6 +8,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -31,6 +32,7 @@ local released: { [number]: boolean } = {}
 local store: DataStore? = nil
 local memoryMode = false
 local warnedAccess = false
+local announcedStore = false
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -91,6 +93,24 @@ local function incomeOf(profile: Profile): number
 	return OfflinePay.incomePerSecond(profile.dragons, now(), payConfig())
 end
 
+local function storeName(): string
+	-- IsStudio is false on published servers, so debug sessions cannot open the live store.
+	if RunService:IsStudio() then
+		return Config.Data.StudioStoreName
+	end
+	return Config.Data.StoreName
+end
+
+local function grantStudioCash(profile: Profile)
+	if not RunService:IsStudio() then
+		return
+	end
+	local grant = Config.Debug.StudioCash
+	if grant > 0 and profile.cash < grant then
+		profile.cash = grant
+	end
+end
+
 local function getStore(): DataStore?
 	if memoryMode then
 		return nil
@@ -98,8 +118,9 @@ local function getStore(): DataStore?
 	if store then
 		return store
 	end
+	local name = storeName()
 	local ok, result = pcall(function(): DataStore
-		return DataStoreService:GetDataStore(Config.Data.StoreName)
+		return DataStoreService:GetDataStore(name)
 	end)
 	if not ok then
 		if isAccessError(result) then
@@ -111,6 +132,10 @@ local function getStore(): DataStore?
 		return nil
 	end
 	store = result
+	if not announcedStore then
+		announcedStore = true
+		print(`{Config.LogPrefix}[Server] Using DataStore {name}`)
+	end
 	return store
 end
 
@@ -356,6 +381,7 @@ local function begin(player: Player)
 		end
 		profiles[player] = profile
 		memoryOnly[player] = inMemory
+		grantStudioCash(profile)
 		ProfileService.publish(player)
 		for _, listener in listeners do
 			listener(player)
