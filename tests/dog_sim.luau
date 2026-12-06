@@ -1,5 +1,7 @@
 --!strict
 
+local DogGait = require("../src/shared/Logic/DogGait")
+local DogReach = require("../src/shared/Logic/DogReach")
 local DogSim = require("../src/shared/Logic/DogSim")
 
 type Kitten = DogSim.Kitten
@@ -30,7 +32,7 @@ local cfg: DogConfig = {
 	SniffTelegraphSeconds = 1,
 	GateSearchSeconds = 3,
 	LoseTrackSeconds = 3,
-	CatchRadius = 3.5,
+	CatchRadius = 2.5,
 	CatchScruffSeconds = 0.8,
 	ReturnAfterCatchSeconds = 6,
 	DizzySeconds = 1.5,
@@ -227,6 +229,58 @@ table.insert(cases, {
 		eq(state.name, "Catch", "target scooped")
 		eq(hasKind(events, "Catch", "a"), true, "catch event")
 		eq(hasKind(events, "Catch", "b"), false, "bystander not caught")
+	end,
+})
+
+table.insert(cases, {
+	name = "a target 2.4 studs ahead of the head is caught and one 2.0 behind is not",
+	run = function()
+		-- Nose is local -Z, so ahead is -Z and behind is +Z.
+		eq(DogReach.canCatch(0, -1, 0, -2.4, cfg.CatchRadius), true, "2.4 ahead of the head")
+		eq(DogReach.canCatch(0, -1, 0, 2.0, cfg.CatchRadius), false, "2.0 behind the head")
+		eq(DogReach.canCatch(0, -1, 0, -2.6, cfg.CatchRadius), false, "2.6 ahead is outside 2.5")
+		local function chasing(): DogSim.State
+			local state = DogSim.initial()
+			stepFor(state, 2.2, kitten({}))
+			stepFor(state, 0.7, kitten({}))
+			eq(state.name, "Chase", "chasing")
+			eq(state.windup <= 0, true, "windup finished")
+			return state
+		end
+		local ahead = chasing()
+		local caught = DogSim.step(ahead, 0.05, {
+			kittens = { kitten({ inFrontHalf = true, catchDistance = 2.4, distance = 2.4 }) },
+			arrivedStimulus = false,
+			arrivedSearch = false,
+		}, cfg)
+		eq(ahead.name, "Catch", "ahead at 2.4")
+		eq(hasKind(caught, "Catch", "a"), true, "catch event")
+
+		local behind = chasing()
+		local missed = DogSim.step(behind, 0.05, {
+			kittens = { kitten({ inFrontHalf = false, catchDistance = 2.0, distance = 2.0 }) },
+			arrivedStimulus = false,
+			arrivedSearch = false,
+		}, cfg)
+		eq(behind.name, "Chase", "behind at 2.0 is not a catch")
+		eq(hasKind(missed, "Catch", "a"), false, "no catch event")
+
+		local far = chasing()
+		DogSim.step(far, 0.05, {
+			kittens = { kitten({ inFrontHalf = true, catchDistance = 2.6, distance = 2.6 }) },
+			arrivedStimulus = false,
+			arrivedSearch = false,
+		}, cfg)
+		eq(far.name, "Chase", "2.6 is outside the 2.5 reach")
+	end,
+})
+
+table.insert(cases, {
+	name = "walk playback is actual speed over the authored stride",
+	run = function()
+		near(DogGait.playback(10, 10), 1, 1e-6, "patrol plays at 1x")
+		near(DogGait.playback(19, 10), 1.9, 1e-6, "chase plays at 1.9x")
+		eq(DogGait.playback(0, 10), 0, "standing plays nothing")
 	end,
 })
 

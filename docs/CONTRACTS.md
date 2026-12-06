@@ -148,8 +148,9 @@ exists.
 | --- | --- | --- |
 | Model streaming | `Persistent` | Clients always have the dog, including from their pen. |
 | Primary part | `Body` | |
-| Vision origin | `Attachment` named `Eyes` on `Head` | Raycast starts here. |
-| Catch origin | `Attachment` named `Mouth` on `Snout` | Catch radius is measured from here, not from the model's center. |
+| Vision origin | `Attachment` named `Eyes` on `Head` | Raycast starts here, at the scaled eye height. `Config.Dog.SightHeight` is used only when this attachment is missing. |
+| Catch origin | `Attachment` named `Head` on `Head` | 2.5 studs, front 180° (`dot(look, toTarget) >= 0`), chase target only. Falls back to the Head part. design.md 5.8. |
+| Mouth | `Attachment` named `Mouth` on `Snout` | 1.2 studs, cosmetic. After a catch the kitten snaps here, or tweens over 0.15 s when farther. This radius never decides a catch. |
 | Parts | all | `CanCollide = false` so the dog does not push kittens. `CanQuery = false` so its own body does not block the vision ray. |
 
 ## Sword

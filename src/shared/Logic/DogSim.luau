@@ -20,7 +20,7 @@ export type Kitten = {
 	inHomeGate: boolean,
 	hidden: boolean,
 	inSniffRange: boolean,
-	-- Mouth distance. Awareness still uses `distance` (feet). Omitted in tests.
+	-- Horizontal distance from the head. Awareness still uses `distance` (feet).
 	catchDistance: number?,
 	stance: Stance,
 	carrying: boolean,

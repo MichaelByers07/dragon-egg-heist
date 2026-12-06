@@ -185,10 +185,11 @@ local Config = {
 	}),
 
 	Dog = table.freeze({
+		-- design.md 5.8. Speeds and perception ranges do not scale with the model.
 		Speed = table.freeze({
 			Patrol = 10,
 			Suspicious = 13,
-			Chase = 19 * 5 / 12, -- provisional, pending design sign-off
+			Chase = 19,
 			Search = 16,
 			Return = 12,
 			Catch = 0,
@@ -211,22 +212,27 @@ local Config = {
 		SniffTelegraphSeconds = 1,
 		GateSearchSeconds = 3,
 		LoseTrackSeconds = 3,
-		CatchRadius = 3.5 * 5 / 12, -- provisional, pending design sign-off
-		-- Collateral mouth volume. Same scale as CatchRadius so a real rig can override it.
-		MouthRadius = 3.5 * 5 / 12,
-		-- Eye height above the feet when the model has no Eyes attachment. Was 18.6 at a 12-stud shoulder.
-		SightHeight = 18.6 * 5 / 12,
-		-- Height of the catch-toss arc. The kitten still lands on NestEntrance.
-		TossArcHeight = 14,
+		-- design.md 5.8. Measured from the head, front 180 degrees, chase target only.
+		CatchRadius = 2.5,
+		-- design.md 5.8. Cosmetic pull to the mouth after a catch. Never decides a catch.
+		MouthRadius = 1.2,
+		MouthPullSeconds = 0.15,
+		-- design.md 5.8. Fallback only when the Eyes attachment is missing.
+		SightHeight = 7.75,
+		-- design.md 5.8. Peak of the catch toss. The kitten still lands on NestEntrance.
+		TossArcHeight = 10,
+		-- design.md 5.8. AdjustSpeed = actual speed / this. The walk cycle is authored at patrol speed.
+		AuthoredStrideSpeed = 10,
 		CatchScruffSeconds = 0.8,
 		TossSeconds = 1.2,
 		StunSeconds = 2,
 		ReturnAfterCatchSeconds = 6,
-		-- Greybox shoulder height. The mesh is authored at 12 and scaled to this.
-		ShoulderHeight = 5, -- provisional, pending design sign-off
+		-- design.md 5.8. Greybox mesh is authored at 12 and scaled to this.
+		ShoulderHeight = 5,
 		LeashDistance = 110,
 		TossMinDistance = 40,
 
+		-- design.md 5.8. Perception ranges do not scale with the model.
 		VisionRange = 40,
 		VisionConeDegrees = 80,
 		NearSense = 6,

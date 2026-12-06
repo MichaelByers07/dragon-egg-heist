@@ -1,8 +1,7 @@
 --!strict
 -- Drives the guard dog from DogSim: perception, movement, catch, and flush.
--- Catch distance is horizontal from the Mouth attachment. Awareness distance
--- is horizontal from the dog's feet, so the tall placeholder doesn't make
--- every kitten look far away.
+-- Catch distance is horizontal from the head (design.md 5.8). Awareness
+-- distance is horizontal from the dog's feet.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -11,6 +10,8 @@ local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DogGait = require(ReplicatedStorage.Shared.Logic.DogGait)
+local DogReach = require(ReplicatedStorage.Shared.Logic.DogReach)
 local DogSim = require(ReplicatedStorage.Shared.Logic.DogSim)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Tags = require(ReplicatedStorage.Shared.Tags)
@@ -99,6 +100,82 @@ local function attachment(dog: Model, name: string): Attachment?
 		return found
 	end
 	return nil
+end
+
+-- design.md 5.8. The Head part wins; an attachment named Head on that part
+-- is the rigged point. Mouth is not a catch origin.
+local function headPosition(dog: Model): Vector3
+	local head = dog:FindFirstChild("Head", true)
+	if head and head:IsA("BasePart") then
+		local mark = head:FindFirstChild("Head")
+		if mark and mark:IsA("Attachment") then
+			return mark.WorldPosition
+		end
+		return head.Position
+	end
+	local mark = attachment(dog, "Head")
+	if mark then
+		return mark.WorldPosition
+	end
+	return dog:GetPivot().Position
+end
+
+local function mouthPosition(dog: Model): Vector3
+	local mouth = attachment(dog, "Mouth")
+	if mouth then
+		return mouth.WorldPosition
+	end
+	return dog:GetPivot().Position
+end
+
+type LegRest = { part: BasePart, rest: CFrame, sign: number }
+
+local gaitLegs: { LegRest } = {}
+local gaitPhase = 0
+
+local function bindGait(dog: Model)
+	table.clear(gaitLegs)
+	gaitPhase = 0
+	local pivot = dog:GetPivot()
+	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
+		local part = dog:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			local sign = if name == "LegFL" or name == "LegBR" then 1 else -1
+			table.insert(gaitLegs, { part = part, rest = pivot:ToObjectSpace(part.CFrame), sign = sign })
+		end
+	end
+end
+
+-- design.md 5.8. A playing track gets AdjustSpeed(velocity / authored stride).
+-- The part placeholder has no track, so its legs swing at that same rate.
+local function applyGait(dog: Model, speed: number, dt: number)
+	local rate = DogGait.playback(speed, Config.Dog.AuthoredStrideSpeed)
+	local playing = false
+	local animator = dog:FindFirstChildWhichIsA("Animator", true)
+	if animator and animator:IsA("Animator") then
+		local tracks = animator:GetPlayingAnimationTracks()
+		if #tracks > 0 then
+			playing = true
+			for _, track in tracks do
+				track:AdjustSpeed(rate)
+			end
+		end
+	end
+	if rate <= 0 then
+		gaitPhase = 0
+	else
+		gaitPhase += rate * dt
+	end
+	if playing then
+		return
+	end
+	local swing = if rate <= 0 then 0 else math.sin(gaitPhase * math.pi * 2) * math.rad(25)
+	local pivot = dog:GetPivot()
+	for _, leg in gaitLegs do
+		if leg.part.Parent then
+			leg.part.CFrame = pivot * leg.rest * CFrame.Angles(leg.sign * swing, 0, 0)
+		end
+	end
 end
 
 local function flatLook(fromPos: Vector3, toward: Vector3): CFrame
@@ -243,8 +320,40 @@ local function toss(player: Player, dog: Model)
 	else
 		finish = root.Position
 	end
-	local start = root.Position
 	task.spawn(function()
+		-- design.md 5.8. Mouth radius only places the kitten. It never decides the catch.
+		local from = root.Position
+		local gap = (from - mouthPosition(dog)).Magnitude
+		if gap <= Config.Dog.MouthRadius then
+			if tossToken[player] ~= token or root.Parent == nil then
+				if root.Parent == nil then
+					player:SetAttribute(Attributes.IsStunned, false)
+				end
+				return
+			end
+			root.CFrame = CFrame.new(mouthPosition(dog))
+			root.AssemblyLinearVelocity = Vector3.zero
+		else
+			local pullElapsed = 0
+			while pullElapsed < Config.Dog.MouthPullSeconds do
+				if tossToken[player] ~= token then
+					return
+				end
+				if root.Parent == nil then
+					player:SetAttribute(Attributes.IsStunned, false)
+					return
+				end
+				local step = RunService.Heartbeat:Wait()
+				pullElapsed += step
+				local alpha = math.clamp(pullElapsed / Config.Dog.MouthPullSeconds, 0, 1)
+				root.CFrame = CFrame.new(from:Lerp(mouthPosition(dog), alpha))
+				root.AssemblyLinearVelocity = Vector3.zero
+			end
+		end
+		if tossToken[player] ~= token then
+			return
+		end
+		local start = root.Position
 		local elapsed = 0
 		while elapsed < Config.Dog.TossSeconds do
 			if tossToken[player] ~= token then
@@ -304,8 +413,7 @@ local function onCatch(player: Player, dog: Model)
 	ProfileService.noteCatch(player)
 	Remotes.get("Caught"):FireClient(player, tier, Config.Dog.StunSeconds)
 	Telemetry.tier("caught", player, tier)
-	local mouth = attachment(dog, "Mouth")
-	local mouthPos = if mouth then mouth.WorldPosition else dog:GetPivot().Position
+	local headPos = headPosition(dog)
 	local look = dog:GetPivot().LookVector
 	local flatLookVector = Vector3.new(look.X, 0, look.Z)
 	if flatLookVector.Magnitude > 0.05 then
@@ -315,9 +423,9 @@ local function onCatch(player: Player, dog: Model)
 		if other ~= player then
 			local root = Character.root(other)
 			if root then
-				local toOther = Vector3.new(root.Position.X - mouthPos.X, 0, root.Position.Z - mouthPos.Z)
-				local inFront = flatLookVector.Magnitude > 0.05 and flatLookVector:Dot(toOther) > 0
-				if inFront and toOther.Magnitude <= Config.Dog.MouthRadius then
+				local toOther = Vector3.new(root.Position.X - headPos.X, 0, root.Position.Z - headPos.Z)
+				local inFront = DogReach.inFront(flatLookVector.X, flatLookVector.Z, toOther.X, toOther.Z)
+				if inFront and toOther.Magnitude <= Config.Dog.CatchRadius then
 					local otherTier = EggService.carriedTier(other)
 					Telemetry.tier("collateral_catch", other, otherTier)
 				end
@@ -329,6 +437,8 @@ end
 
 function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, stateLabel: TextLabel?)
 	state = DogSim.initial()
+	bindGait(dog)
+	local lastFeet: Vector3? = nil
 	Players.PlayerRemoving:Connect(function(player: Player)
 		seen[player] = nil
 		tossToken[player] = nil
@@ -433,9 +543,8 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 			flatFace = Vector3.new(0, 0, -1)
 		end
 		local eyesAtt = attachment(dog, "Eyes")
-		local mouthAtt = attachment(dog, "Mouth")
 		local eyes = if eyesAtt then eyesAtt.WorldPosition else feet + Vector3.new(0, Config.Dog.SightHeight, 0)
-		local mouth = if mouthAtt then mouthAtt.WorldPosition else feet
+		local headPos = headPosition(dog)
 
 		local kittens: { DogSim.Kitten } = {}
 		for _, player in Players:GetPlayers() do
@@ -455,7 +564,8 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 					stance = "Walk"
 				end
 				local feetDistance = Character.flatDistance(feet, root.Position)
-				local mouthDistance = Character.flatDistance(mouth, root.Position)
+				local toHead = Vector3.new(root.Position.X - headPos.X, 0, root.Position.Z - headPos.Z)
+				local headDistance = toHead.Magnitude
 				local wall = blocked(eyes, root.Position, params)
 				local toPlayer = Vector3.new(root.Position.X - feet.X, 0, root.Position.Z - feet.Z)
 				local inCone = false
@@ -474,14 +584,15 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 				local gate = ownGate(player)
 				local carriedAttr = player:GetAttribute(Attributes.CarriedEggTier)
 				local carrying = type(carriedAttr) == "string" and carriedAttr ~= ""
-				local inFront = toPlayer.Magnitude > 0.05 and flatFace:Dot(toPlayer.Unit) > 0
+				-- design.md 5.8. Front 180 degrees from the head, not the vision cone.
+				local inFrontOfHead = DogReach.inFront(flatFace.X, flatFace.Z, toHead.X, toHead.Z)
 				table.insert(kittens, {
 					id = tostring(player.UserId),
 					visible = visible,
 					heard = heard,
 					distance = feetDistance,
-					catchDistance = mouthDistance,
-					inFrontHalf = inFront,
+					catchDistance = headDistance,
+					inFrontHalf = inFrontOfHead,
 					inNearSense = near,
 					inHomeGate = gate ~= nil and inside(gate, root.Position),
 					hidden = hidden,
@@ -522,6 +633,7 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 		local clamped = clampLeash(goalForArrive, den)
 		local arrived = Character.flatDistance(feet, clamped) <= Config.Dog.ArriveDistance
 
+		-- design.md 5.8. Catch is checked every Heartbeat, well above 30 Hz.
 		local events = DogSim.step(brain, dt, {
 			kittens = kittens,
 			arrivedStimulus = arrived,
@@ -652,6 +764,14 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 			end
 			Telemetry.line(`players_in_nest count={count}`)
 		end
+
+		local nowFeet = dog:GetPivot().Position
+		local traveled = 0
+		if lastFeet and dt > 1e-4 then
+			traveled = Character.flatDistance(lastFeet, nowFeet) / dt
+		end
+		lastFeet = nowFeet
+		applyGait(dog, traveled, dt)
 	end)
 end
 

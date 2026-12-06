@@ -96,7 +96,12 @@ local function buildDog(): Model
 		Enum.PartType.Ball
 	)
 
-	-- Vision ray and catch radius read these. Nose points along local -Z.
+	-- Vision ray reads Eyes. Catch reads the Head attachment (the Head part if it is missing).
+	-- Mouth is the cosmetic pull after a catch. Nose points along local -Z.
+	local headMark = Instance.new("Attachment")
+	headMark.Name = "Head"
+	headMark.Parent = head
+
 	local eyes = Instance.new("Attachment")
 	eyes.Name = "Eyes"
 	eyes.Position = Vector3.new(0, 0.4, -3.1)
