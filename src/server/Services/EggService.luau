@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local PromptHold = require(ReplicatedStorage.Shared.Logic.PromptHold)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Tags = require(ReplicatedStorage.Shared.Tags)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -31,6 +32,7 @@ type Carry = {
 }
 
 local carrying: { [Player]: Carry } = {}
+local holdBegan: { [Player]: { at: number, pedestal: BasePart } } = {}
 
 local function rgb(channels: { number }): Color3
 	return Color3.fromRGB(channels[1], channels[2], channels[3])
@@ -129,6 +131,14 @@ local function ownGate(player: Player): BasePart?
 end
 
 local function tryGrab(player: Player, pedestal: BasePart)
+	local began = holdBegan[player]
+	holdBegan[player] = nil
+	if began == nil or began.pedestal ~= pedestal then
+		return
+	end
+	if not PromptHold.accepted(began.at, workspace:GetServerTimeNow(), Config.Nest.HoldSeconds) then
+		return
+	end
 	if not ProfileService.isLoaded(player) then
 		return
 	end
@@ -189,7 +199,7 @@ end
 
 local function tryDeliver(player: Player)
 	local held = carrying[player]
-	if not held then
+	if not held or player:GetAttribute(Attributes.IsHidden) == true then
 		return
 	end
 	local root = Character.root(player)
@@ -268,6 +278,19 @@ local function dress(pedestal: BasePart)
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.Parent = pedestal
+	prompt.PromptButtonHoldBegan:Connect(function(player: Player)
+		holdBegan[player] = { at = workspace:GetServerTimeNow(), pedestal = pedestal }
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function(player: Player)
+		local began = holdBegan[player]
+		if
+			began
+			and began.pedestal == pedestal
+			and not PromptHold.accepted(began.at, workspace:GetServerTimeNow(), Config.Nest.HoldSeconds)
+		then
+			holdBegan[player] = nil
+		end
+	end)
 	prompt.Triggered:Connect(function(player: Player)
 		tryGrab(player, pedestal)
 	end)
@@ -302,7 +325,10 @@ function EggService.start()
 		end)
 	end
 	Players.PlayerAdded:Connect(watch)
-	Players.PlayerRemoving:Connect(drop)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		holdBegan[player] = nil
+		drop(player)
+	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end

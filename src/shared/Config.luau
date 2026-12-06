@@ -157,10 +157,19 @@ local Config = {
 		-- Only clamp horizontal velocity this far above the allowed speed, so a
 		-- normal jump arc is left alone and a speed hack is not.
 		VelocityClampSlack = 12,
+		-- Position samples. A frame that moves farther than speed * dt plus
+		-- slack, horizontally or vertically, snaps back to the last good spot.
+		PositionSlack = 4,
+		MaxVerticalSpeed = 60,
+		VerticalSlack = 4,
+		MaxStepDt = 0.2,
 	}),
 
 	Bonk = table.freeze({
 		Range = 5,
+		-- Reject the swing when the Handle is farther than this from HumanoidRootPart.
+		-- A real grip sits within a couple of studs; a moved Handle does not.
+		HandleSlack = 4,
 		ArcDegrees = 100,
 		WindupSeconds = 0.2,
 		ActiveSeconds = 0.15,
@@ -179,7 +188,7 @@ local Config = {
 		Speed = table.freeze({
 			Patrol = 10,
 			Suspicious = 13,
-			Chase = 19,
+			Chase = 19 * 5 / 12, -- provisional, pending design sign-off
 			Search = 16,
 			Return = 12,
 			Catch = 0,
@@ -202,11 +211,19 @@ local Config = {
 		SniffTelegraphSeconds = 1,
 		GateSearchSeconds = 3,
 		LoseTrackSeconds = 3,
-		CatchRadius = 3.5,
+		CatchRadius = 3.5 * 5 / 12, -- provisional, pending design sign-off
+		-- Collateral mouth volume. Same scale as CatchRadius so a real rig can override it.
+		MouthRadius = 3.5 * 5 / 12,
+		-- Eye height above the feet when the model has no Eyes attachment. Was 18.6 at a 12-stud shoulder.
+		SightHeight = 18.6 * 5 / 12,
+		-- Height of the catch-toss arc. The kitten still lands on NestEntrance.
+		TossArcHeight = 14,
 		CatchScruffSeconds = 0.8,
 		TossSeconds = 1.2,
 		StunSeconds = 2,
 		ReturnAfterCatchSeconds = 6,
+		-- Greybox shoulder height. The mesh is authored at 12 and scaled to this.
+		ShoulderHeight = 5, -- provisional, pending design sign-off
 		LeashDistance = 110,
 		TossMinDistance = 40,
 
@@ -272,12 +289,13 @@ local Config = {
 
 	Data = table.freeze({
 		StoreName = "DragonEggHeist_v1",
-		-- Studio Play writes here, including the debug cash grant. Live servers
-		-- keep using StoreName, so a Studio session cannot touch a live save.
+		-- Studio Play writes here. Live servers keep using StoreName.
 		StudioStoreName = "DragonEggHeist_v1_studio",
 		SchemaVersion = 1,
 		AutosaveSeconds = 60,
 		LockTimeoutSeconds = 300,
+		-- BindToClose may run this long. A save that misses it leaves the lock held.
+		ShutdownWaitSeconds = 30,
 		RetryCount = 5,
 		RetryBackoffSeconds = 0.5,
 	}),

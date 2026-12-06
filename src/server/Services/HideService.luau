@@ -17,18 +17,26 @@ local DogService = require(script.Parent.DogService)
 
 local HideService = {}
 
+local function bushRadius(spot: BasePart): number
+	return math.max(spot.Size.X, spot.Size.Z) * 0.5 + 2
+end
+
 local function setHidden(player: Player, spot: BasePart?)
+	local root = Character.root(player)
 	if spot then
 		HideSession.set(player, spot)
 		player:SetAttribute(Attributes.IsHidden, true)
-		local root = Character.root(player)
 		if root then
 			root.CFrame = CFrame.new(spot.Position + Vector3.new(0, 3, 0))
 			root.AssemblyLinearVelocity = Vector3.zero
+			Character.setNetworkOwner(root, nil)
 		end
 	else
 		HideSession.clear(player)
 		player:SetAttribute(Attributes.IsHidden, false)
+		if root then
+			Character.setNetworkOwner(root, player)
+		end
 	end
 end
 
@@ -83,13 +91,17 @@ function HideService.start()
 
 	RunService.Heartbeat:Connect(function()
 		for _, player in Players:GetPlayers() do
-			if player:GetAttribute(Attributes.IsHidden) == true then
-				local spot = HideSession.get(player)
-				local root = Character.root(player)
-				if spot and root then
-					root.CFrame = spot.CFrame * CFrame.new(0, 3, 0)
-					root.AssemblyLinearVelocity = Vector3.zero
-				end
+			if player:GetAttribute(Attributes.IsHidden) ~= true then
+				continue
+			end
+			local spot = HideSession.get(player)
+			local root = Character.root(player)
+			if not spot or not root or Character.flatDistance(root.Position, spot.Position) > bushRadius(spot) then
+				setHidden(player, nil)
+			else
+				root.CFrame = spot.CFrame * CFrame.new(0, 3, 0)
+				root.AssemblyLinearVelocity = Vector3.zero
+				Character.setNetworkOwner(root, nil)
 			end
 		end
 	end)

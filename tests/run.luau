@@ -8,6 +8,7 @@ local suites = {
 	require("./dog_sim"),
 	require("./economy"),
 	require("./save_schema"),
+	require("./server_guards"),
 }
 
 local failed = 0

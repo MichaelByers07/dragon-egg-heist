@@ -76,9 +76,9 @@ cannot ask for it.
 | --- | --- | --- | --- |
 | `ClientReady` | none | 2 per 10 s | Bootstrap ping. |
 | `RequestMoveMode` | one string: `Walk` \| `Sneak` \| `Sprint` | 12 per 1 s | Not a table. Sprint is ignored while carrying, hidden, stunned, or below 20 stamina (unless a sprint is already in progress). Speed is applied on the server. |
-| `RequestBonk` | none | 4 per 1 s | Not while carrying, hidden, or stunned. Personal cooldown 8 s. Range 5 studs, 100° arc in front of the character. |
+| `RequestBonk` | none | 4 per 1 s | Not while carrying, hidden, or stunned. Personal cooldown 8 s. Range 5 studs from `HumanoidRootPart`, 100° arc in front of the character. Rejected when `Handle` is more than 4 studs from the root. |
 | `RequestBuyPenSlot` | none | 2 per 2 s | Player must be within 12 studs of **their** `ExpansionPost`. Cash must cover `NextPenCost`. Level max 8. |
-| `RequestCollectHoard` | none | 4 per 1 s | Player must be within 10 studs of **their** `HoardPad`. Walking onto the pad collects without this remote; the remote is the same action. |
+| `RequestCollectHoard` | none | 4 per 1 s | Player must be within 10 studs of **their** `HoardPad`. Starts the 0.5 s dwell. Walking onto the pad does the same. Neither collects before that dwell. |
 
 ### Server to client
 
@@ -131,9 +131,9 @@ action is live, as a child of the tagged part:
 
 | Prompt name | Parent | Hold | Distance | Action |
 | --- | --- | --- | --- | --- |
-| `GrabPrompt` | `EggSlot` | 0.5 s | 8 studs (Common, Uncommon) or 12 (Rare, Epic). Server checks the same distance, plus 1 stud of slack. | Grab. |
+| `GrabPrompt` | `EggSlot` | 0.5 s | 8 studs (Common, Uncommon) or 12 (Rare, Epic). Server checks the same distance, plus 1 stud of slack. | Grab. The server records `PromptButtonHoldBegan` and rejects `Triggered` before 0.5 s. |
 | `HidePrompt` | `HideSpot` | 0 (tap toggles) | default | Hide or leave. Leaving is always allowed. |
-| `ReleasePrompt` | occupied `PenCradle` | 1.5 s, then a second tap to confirm | on the cradle | Release a hatched dragon for 0 cash. |
+| `ReleasePrompt` | occupied `PenCradle` | 1.5 s, then a second tap to confirm | on the cradle | Release a hatched dragon for 0 cash. The server ignores the confirm until 1.5 s after the first trigger. |
 | `BuyPrompt` | `ExpansionPost` | 0 | on the post | Client fires `RequestBuyPenSlot`. |
 
 `RequiresLineOfSight` is false on these so a pedestal or a bush does not hide its own prompt.
@@ -156,7 +156,7 @@ exists.
 
 The sword is not part of the character. `ReplicatedStorage.SwordTemplates` holds `Tool`s. The server clones the first tool into the player's backpack and equips it, which welds `Handle` to `RightHand`. Dropping is off. There is no inventory.
 
-Bonk requires that tool to be equipped. The server measures range from the equipped `Handle` to the dog's `Mouth`. Per-sword numbers are attributes on the tool:
+Bonk requires that tool to be equipped. The server measures range from `HumanoidRootPart` to the dog's `Mouth`, and rejects the swing when `Handle` is more than `Config.Bonk.HandleSlack` (4) studs from that root. Per-sword numbers are attributes on the tool:
 
 | Attribute | Type | Fallback |
 | --- | --- | --- |
@@ -210,11 +210,12 @@ ignores them.
 
 | Config | Value | Behavior |
 | --- | --- | --- |
-| `Config.Debug.StudioCash` | `5000` | On join, if cash is lower, the server raises it to this. `0` disables the grant. |
+| `Config.Debug.StudioCash` | `5000` | On join, if displayed cash is lower, the leaderboard and `Cash` attribute show this. The saved cash stays at the pre-grant amount. `0` disables the grant. |
 | `Config.Data.StudioStoreName` | `DragonEggHeist_v1_studio` | Studio sessions with API access read and write this DataStore. Live servers use `Config.Data.StoreName` (`DragonEggHeist_v1`). |
 
 The grant is applied after load and before attributes are published, including
-when Studio is in memory-only mode. It is not a `RemoteEvent`.
+when Studio is in memory-only mode. It is not a `RemoteEvent`. Saves write the
+pre-grant cash, so spending the bonus does not put 5000 into either DataStore.
 
 ## What is live
 
@@ -226,6 +227,6 @@ The greybox loop is playable in Studio. Art, the real HUD, and music are still s
 | Dog vision, hearing, chase, search, catch, dizzy, bonk | The real HUD (read the attributes above) |
 | Grab, carry, deliver, per-player egg cooldown | Music sting, tutorial arrow |
 | Hatch timestamps, placeholder dragons, hoard, collect, pen purchase, release for 0 cash | |
-| DataStores with an in-memory fallback when Studio API access is off. Studio uses `DragonEggHeist_v1_studio` and tops cash up to 5000 | |
+| DataStores with an in-memory fallback when Studio API access is off. Studio uses `DragonEggHeist_v1_studio`. The 5000 top-up is display-only | |
 | Quality-scaled hatch, bonk, and coin bursts | |
 | Telemetry prints listed in `src/server/Telemetry.luau` | |

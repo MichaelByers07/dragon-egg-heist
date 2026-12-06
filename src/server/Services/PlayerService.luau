@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Tags = require(ReplicatedStorage.Shared.Tags)
 local MapQuery = require(script.Parent.Parent.MapQuery)
 local MapReady = require(script.Parent.Parent.MapReady)
+local MovementService = require(script.Parent.MovementService)
 
 local PlayerService = {}
 
@@ -68,6 +69,7 @@ local function placeCharacter(player: Player, character: Model)
 	-- face at the target.
 	local target = stand + Vector3.new(0, 0, -8)
 	character:PivotTo(CFrame.lookAt(stand, target))
+	MovementService.accept(player)
 end
 
 local function writeDefaults(player: Player, penId: number)

@@ -4,6 +4,7 @@
 -- A hit makes a short noise the dog can hear even if the dog is immune.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
@@ -61,8 +62,12 @@ local function swordNumber(tool: Tool, name: string, fallback: number): number
 	return fallback
 end
 
-local function inArc(root: BasePart, handle: BasePart, mouth: Vector3, range: number): boolean
-	local toMouth = Vector3.new(mouth.X - handle.Position.X, 0, mouth.Z - handle.Position.Z)
+local function handleNearRoot(root: BasePart, handle: BasePart): boolean
+	return (handle.Position - root.Position).Magnitude <= Config.Bonk.HandleSlack
+end
+
+local function inArc(root: BasePart, mouth: Vector3, range: number): boolean
+	local toMouth = Vector3.new(mouth.X - root.Position.X, 0, mouth.Z - root.Position.Z)
 	if toMouth.Magnitude > range or toMouth.Magnitude < 0.05 then
 		return false
 	end
@@ -90,6 +95,11 @@ local function allowed(player: Player, cooldown: number): boolean
 end
 
 function BonkService.start()
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastSwing[player] = nil
+		SensePulse.clear(player)
+	end)
+
 	local limit = Config.RemoteLimits.RequestBonk
 	RemoteGuard.onServerEvent(Remotes.get("RequestBonk"), {
 		validate = function(...: any): boolean
@@ -108,7 +118,7 @@ function BonkService.start()
 		end
 		local root = Character.root(player)
 		local mouth = mouthPosition()
-		if not root or not mouth or not inArc(root, handle, mouth, range) then
+		if not root or not mouth or not handleNearRoot(root, handle) or not inArc(root, mouth, range) then
 			return
 		end
 		lastSwing[player] = os.clock()
@@ -121,7 +131,8 @@ function BonkService.start()
 				not still
 				or not stillHandle
 				or not snout
-				or not inArc(still, stillHandle, snout, range)
+				or not handleNearRoot(still, stillHandle)
+				or not inArc(still, snout, range)
 				or player.Parent == nil
 			then
 				Remotes.get("BonkResolved"):FireClient(player, "miss")

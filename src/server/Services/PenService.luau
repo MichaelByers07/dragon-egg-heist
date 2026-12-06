@@ -40,7 +40,7 @@ type Placement = {
 
 local remainder: { [Player]: number } = {}
 local dwell: { [Player]: number } = {}
-local confirm: { [Player]: { index: number, untilTime: number } } = {}
+local confirm: { [Player]: { index: number, untilTime: number, readyAt: number } } = {}
 
 local syncPlayer: (Player) -> ()
 local onRelease: (Player, BasePart) -> ()
@@ -261,6 +261,9 @@ onRelease = function(player: Player, cradle: BasePart)
 	local pending = confirm[player]
 	local timeNow = workspace:GetServerTimeNow()
 	if pending and pending.index == index and timeNow <= pending.untilTime then
+		if timeNow < pending.readyAt then
+			return
+		end
 		confirm[player] = nil
 		local kept: { Dragon } = {}
 		for _, entry in profile.dragons do
@@ -275,11 +278,20 @@ onRelease = function(player: Player, cradle: BasePart)
 		ProfileService.saveSoon(player)
 		return
 	end
-	confirm[player] = { index = index, untilTime = timeNow + Config.Pen.ReleaseConfirmSeconds }
+	confirm[player] = {
+		index = index,
+		untilTime = timeNow + Config.Pen.ReleaseConfirmSeconds,
+		readyAt = timeNow + Config.Pen.ReleaseHoldSeconds,
+	}
 	local prompt = cradle:FindFirstChild("ReleasePrompt")
 	if prompt and prompt:IsA("ProximityPrompt") then
 		prompt.ActionText = "Confirm release"
-		prompt.HoldDuration = 0
+		task.delay(Config.Pen.ReleaseHoldSeconds, function()
+			local pendingNow = confirm[player]
+			if prompt.Parent and pendingNow and pendingNow.index == index then
+				prompt.HoldDuration = 0
+			end
+		end)
 		task.delay(Config.Pen.ReleaseConfirmSeconds, function()
 			if prompt.Parent and prompt.ActionText == "Confirm release" then
 				prompt.ActionText = "Release"
@@ -482,7 +494,7 @@ local function collect(player: Player)
 	remainder[player] = 0
 	ProfileService.publish(player)
 	syncPlayer(player)
-	Remotes.get("HoardCollected"):FireClient(player, amount, profile.cash)
+	Remotes.get("HoardCollected"):FireClient(player, amount, ProfileService.displayCash(player))
 	ProfileService.saveSoon(player)
 end
 
@@ -496,15 +508,14 @@ local function buy(player: Player)
 		return
 	end
 	local cost = PenMath.costForNext(profile.penLevel, penConfig())
-	if cost <= 0 or profile.cash < cost then
+	if cost <= 0 or not ProfileService.spend(player, cost) then
 		return
 	end
-	profile.cash -= cost
 	profile.penLevel += 1
 	ProfileService.publish(player)
 	syncPlayer(player)
 	local slots = PenMath.slotsForLevel(profile.penLevel, penConfig())
-	Remotes.get("PenSlotBought"):FireClient(player, profile.penLevel, slots, cost, profile.cash)
+	Remotes.get("PenSlotBought"):FireClient(player, profile.penLevel, slots, cost, ProfileService.displayCash(player))
 	Telemetry.line(`upgrade_bought player={player.Name} level={profile.penLevel} cost={cost}`)
 	ProfileService.saveSoon(player)
 end
@@ -629,8 +640,18 @@ function PenService.start()
 		end,
 		limiter = RateLimiter.new(collectLimit.MaxRequests, collectLimit.PerSeconds),
 	}, function(player: Player)
-		dwell[player] = Config.Hoard.CollectSeconds
-		collect(player)
+		local pad = ownPart(player, Tags.HoardPad)
+		local profile = ProfileService.get(player)
+		if not pad or not profile or profile.hoardAmount <= 0 then
+			return
+		end
+		if not closeTo(player, pad, Config.Hoard.CollectDistance) then
+			return
+		end
+		-- Start the dwell. The heartbeat collects after CollectSeconds.
+		if dwell[player] == nil then
+			dwell[player] = 0
+		end
 	end)
 
 	local labelTick = 0

@@ -491,6 +491,10 @@ function DogSim.applyBonk(state: State, attackerId: string, cfg: DogConfig): Bon
 	return "landed"
 end
 
+function DogSim.forget(state: State, id: string)
+	state.memory[id] = nil
+end
+
 function DogSim.awareness(state: State, id: string): number
 	local slot = state.memory[id]
 	if not slot then

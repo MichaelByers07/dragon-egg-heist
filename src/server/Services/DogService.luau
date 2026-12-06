@@ -108,8 +108,10 @@ local function buildDog(): Model
 	mouth.Parent = snout
 
 	model.PrimaryPart = body
-	-- Parts were authored with the feet at the origin, nose toward -Z.
+	-- Parts were authored with the feet at the origin and a 12-stud shoulder, nose toward -Z.
 	model.WorldPivot = CFrame.new()
+	-- https://create.roblox.com/docs/reference/engine/classes/Model#ScaleTo
+	model:ScaleTo(Config.Dog.ShoulderHeight / 12)
 	return model
 end
 

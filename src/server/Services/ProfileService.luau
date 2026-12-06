@@ -14,7 +14,10 @@ local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local OfflinePay = require(ReplicatedStorage.Shared.Logic.OfflinePay)
 local PenMath = require(ReplicatedStorage.Shared.Logic.PenMath)
+local SaveBlob = require(ReplicatedStorage.Shared.Logic.SaveBlob)
 local SaveSchema = require(ReplicatedStorage.Shared.Logic.SaveSchema)
+local SessionLock = require(ReplicatedStorage.Shared.Logic.SessionLock)
+local StudioCash = require(ReplicatedStorage.Shared.Logic.StudioCash)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 
 local ProfileService = {}
@@ -29,10 +32,15 @@ local busy: { [Player]: boolean } = {}
 local followUp: { [Player]: boolean } = {}
 local followRelease: { [Player]: boolean } = {}
 local released: { [number]: boolean } = {}
+local tokens: { [Player]: string } = {}
+local bonus: { [Player]: number } = {}
+local sessionGen: { [number]: number } = {}
+local retrying: { [Player]: boolean } = {}
 local store: DataStore? = nil
 local memoryMode = false
 local warnedAccess = false
 local announcedStore = false
+local shutdownDeadline: number? = nil
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -101,14 +109,41 @@ local function storeName(): string
 	return Config.Data.StoreName
 end
 
-local function grantStudioCash(profile: Profile)
-	if not RunService:IsStudio() then
+local save: (Player, boolean, boolean) -> boolean
+
+local function walletOf(player: Player, profile: Profile): StudioCash.Wallet
+	return { persisted = profile.cash, bonus = bonus[player] or 0 }
+end
+
+local function displayOf(player: Player, profile: Profile): number
+	return StudioCash.display(walletOf(player, profile))
+end
+
+local function markDirty(player: Player)
+	if retrying[player] or released[player.UserId] then
 		return
 	end
-	local grant = Config.Debug.StudioCash
-	if grant > 0 and profile.cash < grant then
-		profile.cash = grant
+	retrying[player] = true
+	task.delay(2, function()
+		retrying[player] = nil
+		if profiles[player] and player.Parent ~= nil and not released[player.UserId] then
+			save(player, false, false)
+		end
+	end)
+end
+
+local function hasBudget(): boolean
+	local ok, budget = pcall(function(): number
+		return DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.UpdateAsync)
+	end)
+	if not ok or type(budget) ~= "number" then
+		return true
 	end
+	return budget > 0
+end
+
+local function pastDeadline(): boolean
+	return shutdownDeadline ~= nil and os.clock() >= shutdownDeadline
 end
 
 local function getStore(): DataStore?
@@ -139,41 +174,36 @@ local function getStore(): DataStore?
 	return store
 end
 
-local function update(dataStore: DataStore, key: string, transform: (any) -> any?): (boolean, any)
+local function update(dataStore: DataStore, key: string, transform: (any) -> any?): (boolean, any, string?)
 	local lastErr: any = nil
-	for attempt = 1, Config.Data.RetryCount do
+	local attempt = 0
+	while attempt < Config.Data.RetryCount do
+		if pastDeadline() then
+			return false, "deadline", "deadline"
+		end
+		if not hasBudget() then
+			return false, "budget", "budget"
+		end
+		attempt += 1
 		local ok, result = pcall(function(): any
 			return dataStore:UpdateAsync(key, transform)
 		end)
 		if ok then
-			return true, result
+			return true, result, nil
 		end
 		lastErr = result
 		if isAccessError(result) then
-			return false, result
+			return false, result, "access"
 		end
 		if attempt < Config.Data.RetryCount then
 			task.wait(Config.Data.RetryBackoffSeconds * (2 ^ (attempt - 1)))
 		end
 	end
-	return false, lastErr
+	return false, lastErr, "error"
 end
 
-local function toBlob(profile: Profile, lock: string?): { [string]: any }
-	local copy = SaveSchema.clone(profile)
-	return {
-		schemaVersion = copy.schemaVersion,
-		cash = copy.cash,
-		hoardAmount = copy.hoardAmount,
-		lastSeenUnix = copy.lastSeenUnix,
-		penLevel = copy.penLevel,
-		mercyStreak = copy.mercyStreak,
-		tutorialDone = copy.tutorialDone,
-		dragons = copy.dragons,
-		eggCooldowns = copy.eggCooldowns,
-		sessionLock = lock,
-		sessionLockAt = if lock then now() else nil,
-	}
+local function toBlob(profile: Profile, lock: string?, token: string?): { [string]: any }
+	return SaveBlob.build(profile, lock, token, now())
 end
 
 function ProfileService.income(player: Player): number
@@ -191,7 +221,7 @@ function ProfileService.publish(player: Player)
 	end
 	local slots = PenMath.slotsForLevel(profile.penLevel, penConfig())
 	local income = incomeOf(profile)
-	player:SetAttribute(Attributes.Cash, profile.cash)
+	player:SetAttribute(Attributes.Cash, displayOf(player, profile))
 	player:SetAttribute(Attributes.PenLevel, profile.penLevel)
 	player:SetAttribute(Attributes.PenSlotsUnlocked, slots)
 	player:SetAttribute(Attributes.NextPenCost, PenMath.costForNext(profile.penLevel, penConfig()))
@@ -223,8 +253,30 @@ function ProfileService.publish(player: Player)
 		cash = foundCash
 	end
 	if cash:IsA("IntValue") then
-		cash.Value = profile.cash
+		cash.Value = displayOf(player, profile)
 	end
+end
+
+function ProfileService.displayCash(player: Player): number
+	local profile = profiles[player]
+	if not profile then
+		return 0
+	end
+	return displayOf(player, profile)
+end
+
+function ProfileService.spend(player: Player, amount: number): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	local nextWallet = StudioCash.spend(walletOf(player, profile), amount)
+	if not nextWallet then
+		return false
+	end
+	profile.cash = nextWallet.persisted
+	bonus[player] = nextWallet.bonus
+	return true
 end
 
 local function writeProfile(player: Player, releaseLock: boolean): boolean
@@ -233,66 +285,80 @@ local function writeProfile(player: Player, releaseLock: boolean): boolean
 	if not profile or not dataStore or memoryOnly[player] then
 		return false
 	end
+	if releaseLock and pastDeadline() then
+		warn(
+			`{Config.LogPrefix}[Server] Shutdown save for {player.Name} missed the deadline. The session lock stays in place.`
+		)
+		return false
+	end
+	local token = tokens[player] or ""
 	profile.lastSeenUnix = now()
 	local key = `p_{player.UserId}`
 	local lock = if releaseLock then nil else jobId()
-	local ok, result = update(dataStore, key, function(old: any): any?
+	local savedToken = if releaseLock then nil else token
+	local ok, result, reason = update(dataStore, key, function(old: any): any?
 		if type(old) == "table" then
-			local held = old.sessionLock
-			if type(held) == "string" and held ~= jobId() and held ~= "" then
-				local lockAt = old.sessionLockAt
-				local age = now() - (if type(lockAt) == "number" then lockAt else 0)
-				if age < Config.Data.LockTimeoutSeconds then
-					return nil
-				end
-			end
 			local _migrated, status = SaveSchema.migrate(old, now())
 			if status == "future" then
 				return nil
 			end
 		end
-		return toBlob(profile, lock)
+		if not SessionLock.writeAllowed(old, token) then
+			return nil
+		end
+		return toBlob(profile, lock, savedToken)
 	end)
+	if reason == "budget" then
+		markDirty(player)
+		return false
+	end
+	if reason == "deadline" then
+		warn(
+			`{Config.LogPrefix}[Server] Shutdown save for {player.Name} missed the deadline. The session lock stays in place.`
+		)
+		return false
+	end
 	if not ok then
-		if isAccessError(result) then
+		if reason == "access" or isAccessError(result) then
 			warnAccess()
 			memoryOnly[player] = true
 		else
 			warn(`{Config.LogPrefix}[Server] Save failed for {player.Name}: {result}`)
+			markDirty(player)
 		end
 		return false
 	end
 	if result == nil then
 		warn(
-			`{Config.LogPrefix}[Server] Save for {player.Name} was rejected (lock or newer schema). This session will not be written.`
+			`{Config.LogPrefix}[Server] Save for {player.Name} was rejected (lock, token, or newer schema). This session will not be written.`
 		)
 		memoryOnly[player] = true
 		return false
 	end
+	retrying[player] = nil
 	return true
 end
 
-local function save(player: Player, releaseLock: boolean)
+function save(player: Player, releaseLock: boolean, ignoreReleased: boolean): boolean
 	if memoryOnly[player] or profiles[player] == nil then
 		if releaseLock then
 			released[player.UserId] = true
 			profiles[player] = nil
 			memoryOnly[player] = nil
+			tokens[player] = nil
+			bonus[player] = nil
 		end
-		return
+		return false
 	end
-	if releaseLock and released[player.UserId] then
-		return
-	end
-	if not releaseLock and released[player.UserId] then
-		return
+	if released[player.UserId] and not ignoreReleased then
+		return false
 	end
 	if busy[player] then
 		followUp[player] = true
 		if releaseLock then
 			followRelease[player] = true
 		end
-		return
+		return false
 	end
 	busy[player] = true
 	local wrote = writeProfile(player, releaseLock)
@@ -301,48 +367,48 @@ local function save(player: Player, releaseLock: boolean)
 		released[player.UserId] = true
 		profiles[player] = nil
 		memoryOnly[player] = nil
+		tokens[player] = nil
+		bonus[player] = nil
 	end
 	if followUp[player] then
 		local alsoRelease = followRelease[player] == true
 		followUp[player] = nil
 		followRelease[player] = nil
 		task.spawn(function()
-			save(player, alsoRelease)
+			save(player, alsoRelease, false)
 		end)
 	end
+	return wrote
 end
 
-local function load(player: Player): (Profile, boolean)
+local function load(player: Player, token: string): (Profile, boolean)
 	local dataStore = getStore()
 	if not dataStore then
 		return SaveSchema.fresh(now()), true
 	end
 	local key = `p_{player.UserId}`
 	local outcome = "ok"
-	local ok, stored = update(dataStore, key, function(old: any): any?
+	local ok, stored, reason = update(dataStore, key, function(old: any): any?
 		local migrated, status = SaveSchema.migrate(old, now())
 		if status == "future" or migrated == nil then
 			outcome = "future"
 			return nil
 		end
-		if type(old) == "table" then
-			local held = old.sessionLock
-			local lockAt = old.sessionLockAt
-			if type(held) == "string" and held ~= jobId() and held ~= "" then
-				local age = now() - (if type(lockAt) == "number" then lockAt else 0)
-				if age < Config.Data.LockTimeoutSeconds then
-					outcome = "locked"
-					return nil
-				end
-			end
+		if not SessionLock.acquireAllowed(old, jobId(), token, now(), Config.Data.LockTimeoutSeconds) then
+			outcome = "locked"
+			return nil
 		end
 		local paid = SaveSchema.clone(migrated)
 		paid.hoardAmount = OfflinePay.apply(paid.dragons, paid.hoardAmount, paid.lastSeenUnix, now(), payConfig())
 		paid.lastSeenUnix = now()
-		return toBlob(paid, jobId())
+		return toBlob(paid, jobId(), token)
 	end)
 	if not ok then
-		if isAccessError(stored) then
+		if reason == "budget" then
+			warn(
+				`{Config.LogPrefix}[Server] Load for {player.Name} skipped; DataStore budget is empty. Playing in memory.`
+			)
+		elseif isAccessError(stored) then
 			warnAccess()
 		else
 			warn(`{Config.LogPrefix}[Server] Load failed for {player.Name}: {stored}. Playing in memory.`)
@@ -366,29 +432,42 @@ local function load(player: Player): (Profile, boolean)
 	return migrated, false
 end
 
+local function releaseIfHeld(player: Player, profile: Profile, token: string)
+	profiles[player] = profile
+	tokens[player] = token
+	memoryOnly[player] = false
+	-- Leave may already have flagged this user. The unlock still has to run.
+	save(player, true, true)
+end
+
 local function begin(player: Player)
 	joinedAt[player] = os.clock()
+	local userId = player.UserId
+	local gen = (sessionGen[userId] or 0) + 1
+	sessionGen[userId] = gen
+	local token = SessionLock.makeToken(jobId(), userId, gen)
 	task.spawn(function()
-		local profile, inMemory = load(player)
-		if player.Parent == nil then
+		local profile, inMemory = load(player, token)
+		local stale = sessionGen[userId] ~= gen or player.Parent == nil
+		if stale then
 			if not inMemory then
-				profiles[player] = profile
-				memoryOnly[player] = false
-				save(player, true)
-				profiles[player] = nil
+				releaseIfHeld(player, profile, token)
 			end
 			return
 		end
+		released[userId] = nil
 		profiles[player] = profile
+		tokens[player] = token
 		memoryOnly[player] = inMemory
-		grantStudioCash(profile)
+		local granted = StudioCash.wallet(profile.cash, Config.Debug.StudioCash, RunService:IsStudio())
+		bonus[player] = granted.bonus
 		ProfileService.publish(player)
 		for _, listener in listeners do
 			listener(player)
 		end
 		local where = if inMemory then "memory" else "DataStore"
 		print(
-			`{Config.LogPrefix}[Server] Loaded {player.Name} ({where}), cash {profile.cash}, pen level {profile.penLevel}`
+			`{Config.LogPrefix}[Server] Loaded {player.Name} ({where}), cash {displayOf(player, profile)}, pen level {profile.penLevel}`
 		)
 	end)
 end
@@ -410,7 +489,7 @@ end
 
 function ProfileService.saveSoon(player: Player)
 	task.spawn(function()
-		save(player, false)
+		save(player, false, false)
 	end)
 end
 
@@ -444,21 +523,22 @@ function ProfileService.start()
 		if started then
 			Telemetry.line(`session_length player={player.Name} seconds={math.floor(os.clock() - started)}`)
 		end
-		save(player, true)
+		save(player, true, false)
 		joinedAt[player] = nil
+		retrying[player] = nil
 	end)
 
 	game:BindToClose(function()
+		shutdownDeadline = os.clock() + Config.Data.ShutdownWaitSeconds
 		local pending = 0
 		for player in profiles do
 			pending += 1
 			task.spawn(function()
-				save(player, true)
+				save(player, true, false)
 				pending -= 1
 			end)
 		end
-		local started = os.clock()
-		while pending > 0 and os.clock() - started < 20 do
+		while pending > 0 and not pastDeadline() do
 			task.wait(0.1)
 		end
 	end)
@@ -468,7 +548,7 @@ function ProfileService.start()
 			task.wait(Config.Data.AutosaveSeconds)
 			for player in profiles do
 				if player.Parent ~= nil and not released[player.UserId] then
-					save(player, false)
+					save(player, false, false)
 				end
 			end
 		end

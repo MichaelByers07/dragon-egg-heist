@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
+local MovementStep = require(ReplicatedStorage.Shared.Logic.MovementStep)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(script.Parent.Parent.RateLimiter)
@@ -29,6 +30,7 @@ type Mover = {
 local MovementService = {}
 
 local movers: { [Player]: Mover } = {}
+local lastPos: { [Player]: MovementStep.Vec? } = {}
 
 local function readString(player: Player, name: string): string
 	local value = player:GetAttribute(name)
@@ -89,9 +91,45 @@ local function applyHumanoid(player: Player, speed: number, jumpHeight: number)
 	local velocity = root.AssemblyLinearVelocity
 	local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
 	local limit = speed + Config.Movement.VelocityClampSlack
+	local y = velocity.Y
+	if math.abs(y) > Config.Movement.MaxVerticalSpeed then
+		y = math.clamp(y, -Config.Movement.MaxVerticalSpeed, Config.Movement.MaxVerticalSpeed)
+	end
 	if horizontal.Magnitude > limit and horizontal.Magnitude > 1 then
 		local clamped = horizontal.Unit * math.max(speed, 0)
-		root.AssemblyLinearVelocity = Vector3.new(clamped.X, velocity.Y, clamped.Z)
+		root.AssemblyLinearVelocity = Vector3.new(clamped.X, y, clamped.Z)
+	elseif y ~= velocity.Y then
+		root.AssemblyLinearVelocity = Vector3.new(velocity.X, y, velocity.Z)
+	end
+end
+
+local function snapBack(root: BasePart, position: Vector3)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	local facing = if flat.Magnitude > 0.05 then position + flat.Unit else position + Vector3.new(0, 0, -1)
+	root.CFrame = CFrame.lookAt(position, facing)
+	root.AssemblyLinearVelocity = Vector3.zero
+end
+
+local function acceptPosition(player: Player, root: BasePart, speed: number, dt: number)
+	local proposed = root.Position
+	local previous = lastPos[player]
+	local proposedVec: MovementStep.Vec = { x = proposed.X, y = proposed.Y, z = proposed.Z }
+	if previous == nil then
+		lastPos[player] = proposedVec
+		return
+	end
+	local ok, accepted = MovementStep.accept(previous, proposedVec, {
+		speed = speed,
+		dt = dt,
+		horizontalSlack = Config.Movement.PositionSlack,
+		maxVerticalSpeed = Config.Movement.MaxVerticalSpeed,
+		verticalSlack = Config.Movement.VerticalSlack,
+		maxDt = Config.Movement.MaxStepDt,
+	})
+	lastPos[player] = accepted
+	if not ok then
+		snapBack(root, Vector3.new(accepted.x, accepted.y, accepted.z))
 	end
 end
 
@@ -153,6 +191,20 @@ local function stepPlayer(player: Player, mover: Mover, dt: number)
 		jumpHeight = 0
 	end
 	applyHumanoid(player, speed, jumpHeight)
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		if locked then
+			-- Hide and toss move the character on the server. Adopt that spot.
+			lastPos[player] = { x = root.Position.X, y = root.Position.Y, z = root.Position.Z }
+		else
+			acceptPosition(player, root, speed, dt)
+		end
+	end
+end
+
+function MovementService.accept(player: Player)
+	lastPos[player] = nil
 end
 
 function MovementService.start()
@@ -174,6 +226,7 @@ function MovementService.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		movers[player] = nil
+		lastPos[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		ensure(player)

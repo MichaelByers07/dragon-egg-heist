@@ -221,9 +221,7 @@ local function toss(player: Player, dog: Model)
 	-- The owning client would ignore a server CFrame write. Take the root for
 	-- the toss, then give it back.
 	-- https://create.roblox.com/docs/reference/engine/classes/BasePart#SetNetworkOwner
-	pcall(function()
-		root:SetNetworkOwner(nil)
-	end)
+	Character.setNetworkOwner(root, nil)
 	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.PlatformStand = true
@@ -260,7 +258,7 @@ local function toss(player: Player, dog: Model)
 			elapsed += step
 			local alpha = math.clamp(elapsed / Config.Dog.TossSeconds, 0, 1)
 			local flatPos = start:Lerp(finish, alpha)
-			local height = math.sin(alpha * math.pi) * 14
+			local height = math.sin(alpha * math.pi) * Config.Dog.TossArcHeight
 			root.CFrame = CFrame.new(flatPos + Vector3.new(0, height, 0))
 			root.AssemblyLinearVelocity = Vector3.zero
 		end
@@ -278,9 +276,7 @@ local function toss(player: Player, dog: Model)
 			humanoid.PlatformStand = false
 		end
 		player:SetAttribute(Attributes.IsStunned, false)
-		pcall(function()
-			root:SetNetworkOwner(player)
-		end)
+		Character.setNetworkOwner(root, player)
 	end)
 end
 
@@ -289,6 +285,9 @@ local function flush(player: Player)
 	player:SetAttribute(Attributes.IsHidden, false)
 	HideSession.clear(player)
 	local root = Character.root(player)
+	if root then
+		Character.setNetworkOwner(root, player)
+	end
 	if not spot or not root then
 		return
 	end
@@ -318,7 +317,7 @@ local function onCatch(player: Player, dog: Model)
 			if root then
 				local toOther = Vector3.new(root.Position.X - mouthPos.X, 0, root.Position.Z - mouthPos.Z)
 				local inFront = flatLookVector.Magnitude > 0.05 and flatLookVector:Dot(toOther) > 0
-				if inFront and toOther.Magnitude <= Config.Dog.CatchRadius then
+				if inFront and toOther.Magnitude <= Config.Dog.MouthRadius then
 					local otherTier = EggService.carriedTier(other)
 					Telemetry.tier("collateral_catch", other, otherTier)
 				end
@@ -330,6 +329,16 @@ end
 
 function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, stateLabel: TextLabel?)
 	state = DogSim.initial()
+	Players.PlayerRemoving:Connect(function(player: Player)
+		seen[player] = nil
+		tossToken[player] = nil
+		falling[player] = nil
+		SensePulse.clear(player)
+		local brain = state
+		if brain then
+			DogSim.forget(brain, tostring(player.UserId))
+		end
+	end)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -425,7 +434,7 @@ function DogLoop.start(dog: Model, waypoints: { BasePart }, denIndex: number, st
 		end
 		local eyesAtt = attachment(dog, "Eyes")
 		local mouthAtt = attachment(dog, "Mouth")
-		local eyes = if eyesAtt then eyesAtt.WorldPosition else feet + Vector3.new(0, 4, 0)
+		local eyes = if eyesAtt then eyesAtt.WorldPosition else feet + Vector3.new(0, Config.Dog.SightHeight, 0)
 		local mouth = if mouthAtt then mouthAtt.WorldPosition else feet
 
 		local kittens: { DogSim.Kitten } = {}
