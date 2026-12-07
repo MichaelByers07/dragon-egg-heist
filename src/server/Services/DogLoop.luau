@@ -21,6 +21,7 @@ local MapQuery = require(script.Parent.Parent.MapQuery)
 local SensePulse = require(script.Parent.Parent.SensePulse)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 local EggService = require(script.Parent.EggService)
+local MovementService = require(script.Parent.MovementService)
 local ProfileService = require(script.Parent.ProfileService)
 
 local DogLoop = {}
@@ -394,17 +395,20 @@ local function flush(player: Player)
 	player:SetAttribute(Attributes.IsHidden, false)
 	HideSession.clear(player)
 	local root = Character.root(player)
-	if root then
-		Character.setNetworkOwner(root, player)
-	end
 	if not spot or not root then
+		if root then
+			Character.setNetworkOwner(root, player)
+		end
 		return
 	end
 	local exit = spot:FindFirstChild("Exit")
 	if exit and exit:IsA("Attachment") then
+		Character.setNetworkOwner(root, nil)
 		root.CFrame = CFrame.new(exit.WorldPosition + Vector3.new(0, 3, 0))
 		root.AssemblyLinearVelocity = Vector3.zero
+		MovementService.place(player, root)
 	end
+	Character.setNetworkOwner(root, player)
 end
 
 local function onCatch(player: Player, dog: Model)

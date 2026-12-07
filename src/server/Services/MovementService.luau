@@ -107,6 +107,19 @@ local function applyHumanoid(player: Player, speed: number, jumpHeight: number)
 	end
 end
 
+local function falling(root: BasePart): boolean
+	local character = root.Parent
+	if character == nil then
+		return false
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid == nil then
+		return false
+	end
+	local state = humanoid:GetState()
+	return state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping
+end
+
 local function isLocked(player: Player): boolean
 	return flag(player, Attributes.IsHidden) or flag(player, Attributes.IsStunned)
 end
@@ -160,6 +173,7 @@ local function acceptPosition(player: Player, root: BasePart, speed: number, dt:
 		rateSlack = Config.Movement.RateSlack,
 		burstSeconds = Config.Movement.BurstSeconds,
 		burstSlack = Config.Movement.BurstSlack,
+		freefall = falling(root),
 	}
 	local current = budgets[player] or MovementStep.fresh()
 	local ok, accepted, budget = MovementStep.accept(previous, proposed, current, limits)
@@ -240,7 +254,13 @@ local function stepPlayer(player: Player, mover: Mover, dt: number)
 	end
 end
 
--- The server moved the character (spawn, pivot). Take the next sample as is.
+-- The server moved the character. Remember that spot so the next client
+-- sample is checked against it, not adopted as legal.
+function MovementService.place(player: Player, root: BasePart)
+	adopt(player, root)
+	budgets[player] = MovementStep.fresh()
+end
+
 function MovementService.accept(player: Player)
 	lastPos[player] = nil
 	budgets[player] = nil

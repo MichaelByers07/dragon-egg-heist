@@ -279,17 +279,27 @@ local function dress(pedestal: BasePart)
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.Parent = pedestal
 	prompt.PromptButtonHoldBegan:Connect(function(player: Player)
+		local position = MovementService.position(player)
+		if position == nil then
+			return
+		end
+		if Character.flatDistance(position, pedestal.Position) > tier.GrabDistance + Config.Nest.GrabDistanceSlack then
+			return
+		end
 		holdBegan[player] = { at = workspace:GetServerTimeNow(), pedestal = pedestal }
 	end)
 	prompt.PromptButtonHoldEnded:Connect(function(player: Player)
 		local began = holdBegan[player]
-		if
-			began
-			and began.pedestal == pedestal
-			and not PromptHold.accepted(began.at, workspace:GetServerTimeNow(), Config.Nest.HoldSeconds)
-		then
-			holdBegan[player] = nil
+		if began == nil or began.pedestal ~= pedestal then
+			return
 		end
+		-- Triggered may run in this same turn. Drop the stamp after that so a
+		-- finished hold cannot be fired again later.
+		task.defer(function()
+			if holdBegan[player] == began then
+				holdBegan[player] = nil
+			end
+		end)
 	end)
 	prompt.Triggered:Connect(function(player: Player)
 		tryGrab(player, pedestal)

@@ -25,6 +25,7 @@ local function moveLimits(speed: number, dt: number): MovementStep.Limits
 		rateSlack = 2,
 		burstSeconds = 0.5,
 		burstSlack = 4,
+		freefall = false,
 	}
 end
 
@@ -274,6 +275,34 @@ table.insert(cases, {
 		eq(released, 1, "gen-1 stamped while current")
 		eq(SessionLock.isReleased(released, 2), false, "gen-2 not released by gen-1 stamp")
 		eq(SessionLock.stampRelease(2, 2, 1), 2, "older release never lowers a newer stamp")
+	end,
+})
+
+table.insert(cases, {
+	name = "a stalled freefall is kept and the same drop on the ground is not",
+	run = function()
+		local previous = { x = 0, y = 50, z = 0 }
+		local landed = { x = 0, y = 0, z = 0 }
+		local grounded = moveLimits(22, 1)
+		local falling = moveLimits(22, 1)
+		falling.freefall = true
+		local okGround = MovementStep.accept(previous, landed, MovementStep.fresh(), grounded)
+		eq(okGround, false, "grounded stall snaps")
+		local okFall = MovementStep.accept(previous, landed, MovementStep.fresh(), falling)
+		eq(okFall, true, "freefall stall is kept")
+		local sideways = MovementStep.accept(previous, { x = 40, y = 50, z = 0 }, MovementStep.fresh(), falling)
+		eq(sideways, false, "freefall does not allow a horizontal teleport")
+	end,
+})
+
+table.insert(cases, {
+	name = "studio job ids differ per process guid",
+	run = function()
+		local first = SessionLock.studioJob("aaa")
+		local second = SessionLock.studioJob("bbb")
+		eq(first, "studio-aaa", "studio prefix")
+		eq(first == second, false, "two processes")
+		eq(SessionLock.makeToken(first, 4, 1) == SessionLock.makeToken(second, 4, 1), false, "tokens differ")
 	end,
 })
 

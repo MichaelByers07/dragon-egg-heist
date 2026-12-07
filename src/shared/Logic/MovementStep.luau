@@ -29,6 +29,9 @@ export type Limits = {
 	-- Budget cap is rate * burstSeconds + burstSlack studs.
 	burstSeconds: number,
 	burstSlack: number,
+	-- While falling, a stalled frame may cover more than the short burst.
+	-- Horizontal checks stay on the burst cap.
+	freefall: boolean,
 }
 
 local function copy(v: Vec): Vec
@@ -56,6 +59,12 @@ function MovementStep.accept(previous: Vec, proposed: Vec, budget: Budget, limit
 	local dt = math.max(0, limits.dt)
 	local horizontalBudget = refill(budget.horizontal, limits.speed, dt, limits)
 	local verticalBudget = refill(budget.vertical, limits.maxVerticalSpeed, dt, limits)
+	if limits.freefall then
+		local stalled = rate(limits.maxVerticalSpeed, limits) * dt + limits.burstSlack
+		if stalled > verticalBudget then
+			verticalBudget = stalled
+		end
+	end
 	local dx = proposed.x - previous.x
 	local dz = proposed.z - previous.z
 	local horizontal = math.sqrt(dx * dx + dz * dz)

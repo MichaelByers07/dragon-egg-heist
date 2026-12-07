@@ -17,6 +17,12 @@ function SessionLock.makeToken(jobId: string, userId: number, generation: number
 	return `{jobId}|{userId}|{generation}`
 end
 
+-- Studio's JobId is empty. Each process adds its own id so two Studio
+-- sessions do not share studio|<userId>|1.
+function SessionLock.studioJob(guid: string): string
+	return `studio-{guid}`
+end
+
 function SessionLock.acquireAllowed(old: any, jobId: string, token: string, now: number, timeout: number): boolean
 	if type(old) ~= "table" then
 		return true

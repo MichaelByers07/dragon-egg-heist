@@ -6,6 +6,7 @@
 -- https://create.roblox.com/docs/reference/engine/classes/GlobalDataStore#UpdateAsync
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -48,9 +49,11 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
+local studioJobId = SessionLock.studioJob(HttpService:GenerateGUID(false))
+
 local function jobId(): string
 	if game.JobId == "" then
-		return "studio"
+		return studioJobId
 	end
 	return game.JobId
 end
@@ -466,7 +469,8 @@ local function begin(player: Player)
 		local profile, inMemory = load(player, token)
 		local stale = sessionGen[userId] ~= gen or player.Parent == nil
 		if stale then
-			if not inMemory then
+			-- A newer join already owns this user. Do not unlock over it.
+			if not inMemory and sessionGen[userId] == gen then
 				releaseIfHeld(player, profile, token)
 			end
 			return

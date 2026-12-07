@@ -17,6 +17,7 @@ local RemoteGuard = require(script.Parent.Parent.RemoteGuard)
 local SensePulse = require(script.Parent.Parent.SensePulse)
 local Telemetry = require(script.Parent.Parent.Telemetry)
 local DogService = require(script.Parent.DogService)
+local MovementService = require(script.Parent.MovementService)
 
 local BonkService = {}
 
@@ -62,16 +63,16 @@ local function swordNumber(tool: Tool, name: string, fallback: number): number
 	return fallback
 end
 
-local function handleNearRoot(root: BasePart, handle: BasePart): boolean
-	return (handle.Position - root.Position).Magnitude <= Config.Bonk.HandleSlack
+local function handleNear(position: Vector3, handle: BasePart): boolean
+	return (handle.Position - position).Magnitude <= Config.Bonk.HandleSlack
 end
 
-local function inArc(root: BasePart, mouth: Vector3, range: number): boolean
-	local toMouth = Vector3.new(mouth.X - root.Position.X, 0, mouth.Z - root.Position.Z)
+local function inArc(position: Vector3, lookVector: Vector3, mouth: Vector3, range: number): boolean
+	local toMouth = Vector3.new(mouth.X - position.X, 0, mouth.Z - position.Z)
 	if toMouth.Magnitude > range or toMouth.Magnitude < 0.05 then
 		return false
 	end
-	local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	local look = Vector3.new(lookVector.X, 0, lookVector.Z)
 	if look.Magnitude < 0.05 then
 		return false
 	end
@@ -117,22 +118,31 @@ function BonkService.start()
 			return
 		end
 		local root = Character.root(player)
+		local position = MovementService.position(player)
 		local mouth = mouthPosition()
-		if not root or not mouth or not handleNearRoot(root, handle) or not inArc(root, mouth, range) then
+		if
+			not root
+			or position == nil
+			or not mouth
+			or not handleNear(position, handle)
+			or not inArc(position, root.CFrame.LookVector, mouth, range)
+		then
 			return
 		end
 		lastSwing[player] = os.clock()
 		SensePulse.pulse(player, Config.Bonk.NoiseRadius, Config.Dog.Hearing.PulseSeconds)
 		task.delay(Config.Bonk.WindupSeconds, function()
 			local still = Character.root(player)
+			local stillPosition = MovementService.position(player)
 			local snout = mouthPosition()
 			local _, stillHandle = equippedSword(player)
 			if
 				not still
+				or stillPosition == nil
 				or not stillHandle
 				or not snout
-				or not handleNearRoot(still, stillHandle)
-				or not inArc(still, snout, range)
+				or not handleNear(stillPosition, stillHandle)
+				or not inArc(stillPosition, still.CFrame.LookVector, snout, range)
 				or player.Parent == nil
 			then
 				Remotes.get("BonkResolved"):FireClient(player, "miss")

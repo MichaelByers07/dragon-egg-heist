@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Attributes = require(ReplicatedStorage.Shared.Attributes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Tags = require(ReplicatedStorage.Shared.Tags)
+local Character = require(script.Parent.Parent.Character)
 local MapQuery = require(script.Parent.Parent.MapQuery)
 local MapReady = require(script.Parent.Parent.MapReady)
 local MovementService = require(script.Parent.MovementService)
@@ -68,8 +69,10 @@ local function placeCharacter(player: Player, character: Model)
 	-- Face the nest (negative Z in the greybox). lookAt points the character's
 	-- face at the target.
 	local target = stand + Vector3.new(0, 0, -8)
+	Character.setNetworkOwner(root, nil)
 	character:PivotTo(CFrame.lookAt(stand, target))
-	MovementService.accept(player)
+	MovementService.place(player, root)
+	Character.setNetworkOwner(root, player)
 end
 
 local function writeDefaults(player: Player, penId: number)
