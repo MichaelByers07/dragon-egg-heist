@@ -13,9 +13,10 @@ local RemoteGuard = require(script.Parent.Parent.RemoteGuard)
 local HandshakeService = {}
 
 function HandshakeService.start()
+	local limits = Config.RemoteLimits.ClientReady
 	RemoteGuard.onServerEvent(Remotes.get("ClientReady"), {
 		validate = Validate.noArgs,
-		limiter = RateLimiter.new(2, 10),
+		limiter = RateLimiter.new(limits.MaxRequests, limits.PerSeconds),
 	}, function(player: Player)
 		print(`{Config.LogPrefix}[Server] ClientReady received from {player.Name}`)
 	end)
